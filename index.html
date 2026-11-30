@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<!-- Before deploying, put your app's Client ID (from the Dev Dashboard) in the line below -->
+<!-- The app's Client ID from the Dev Dashboard -->
 <meta name="shopify-api-key" content="6c1e8bec220a0e3650bcbebb33a77689">
 <script>
   // App Bridge loads only inside Shopify Admin. Opened outside, the app shows demo data.
@@ -12,149 +12,68 @@
 </script>
 <title>Payout Reconciliation</title>
 <style>
-/* VOICE: native Shopify admin feel, calm and exact, numbers first
-   IDEA: a store's finance desk: deposits on one side, the people behind them on the other
-   PICTURE: the sales trend chart with KPIs, then payouts that open into customers
-   COLOUR and TYPE: Polaris greys, white cards, blue #005bd3 data, green match, red mismatch; system UI font
-   LAYOUT: top bar with sync status, tabs, cards grid that stacks on narrow screens */
-:root{color-scheme:light;--bg:#f1f1f1;--card:#fff;--ink:#303030;--mut:#616161;--line:#e3e3e3;--soft:#f7f7f7;--blue:#005bd3;--blue2:#7fb2f0;--teal:#0a8f81;--green:#047b5d;--red:#c70a24;--amber:#8a6100;--amberbg:#fff1c2}
+/* One job: show which orders and customers are inside each bank deposit, and whether they add up. */
+:root{color-scheme:light;--bg:#f1f1f1;--card:#fff;--ink:#303030;--mut:#6b6b6b;--line:#e8e8e8;--soft:#f7f7f7;--blue:#005bd3;--green:#047b5d;--red:#c70a24}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;overflow-x:clip}
-.wrap{max-width:1320px;margin:0 auto;padding:16px clamp(12px,2.4vw,28px) 40px}
-h1{font-size:22px;line-height:1.2;margin:0;font-weight:700}
-h2{font-size:15px;margin:0 0 12px;font-weight:650}
-.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}
-.top .sub{color:var(--mut);font-size:13px}
-.sync{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.pill{display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-size:13px}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--green)}.dot.busy{background:var(--blue);animation:pulse 1s infinite}.dot.err{background:var(--red)}
-@keyframes pulse{50%{opacity:.3}}
-button,select,input{font:inherit}
-button{min-height:36px;padding:0 14px;border-radius:8px;border:1px solid #c9c9c9;background:var(--card);color:var(--ink);cursor:pointer;font-weight:550;box-shadow:0 1px 0 rgba(0,0,0,.06)}
-button:hover{background:var(--soft)}
-button.pri{background:#303030;color:#fff;border-color:#303030}button.pri:hover{background:#1a1a1a}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
-select,input[type=search],input[type=date]{min-height:36px;padding:0 10px;border:1px solid #c9c9c9;border-radius:8px;background:var(--card);color:var(--ink);width:100%;font-size:14px}
-.banner{border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:13px}
-.banner.demo{background:var(--amberbg);color:var(--amber)}.banner.err{background:#fee9e8;color:var(--red)}.banner.info{background:#eaf4ff;color:#00408f}
-.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
-.tabs{display:flex;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px;overflow-x:auto}
-.tabs button{border:0;box-shadow:none;background:none;color:var(--mut);white-space:nowrap}
-.tabs button.on{background:var(--soft);color:var(--ink)}
-.range{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}.range select{width:auto}.range input{width:150px}.dl{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--mut)}
-.card{background:var(--card);border-radius:12px;box-shadow:0 1px 0 rgba(0,0,0,.07),0 0 0 1px rgba(0,0,0,.04);padding:16px}
-.grid{display:grid;gap:14px}
-.kpis{grid-template-columns:repeat(8,minmax(0,1fr));gap:10px}
-@media(max-width:1100px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@media(max-width:560px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.kpi{padding:12px;cursor:pointer;transition:box-shadow .15s}.kpi:hover,.kpi:focus-visible{box-shadow:0 0 0 2px var(--blue2);outline:none}
-.kpi .l{color:var(--mut);font-size:12.5px;display:flex;justify-content:space-between;gap:4px}.kpi .l i{font-style:normal;color:var(--blue)}
-.kpi .v{font-size:clamp(16px,1.45vw,20px);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;margin:2px 0;overflow:hidden;text-overflow:ellipsis}
-.kpi .delta{font-size:11.5px;display:block}
-.drill{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#eaf4ff;color:#00408f;border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:13px}
-td.ck,th.ck{width:34px;padding-right:0}td.ck input,th.ck input{width:16px;height:16px;cursor:pointer;vertical-align:middle}
-.selbar{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;margin-right:8px}.selbar b{color:var(--ink)}
-.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px 12px;margin:6px 0 14px}.cols label{display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer}.cols input{width:16px;height:16px}
-.rep h2{margin-bottom:4px}.rep p.muted{margin:0 0 12px;font-size:13px}
-.delta{font-size:12px;font-weight:600}.up{color:var(--green)}.down{color:var(--red)}.flat{color:var(--mut)}
-.two{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.half{grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(max-width:900px){.two,.half{grid-template-columns:minmax(0,1fr)}}
-.chead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}.chead h2{margin:0}.chead select{width:auto}
-.fig{position:relative;height:280px;flex:1;min-height:260px}.card.flex{display:flex;flex-direction:column}.fig svg{position:absolute;inset:0;width:100%;height:100%}
-.tip{position:absolute;pointer-events:none;background:#303030;color:#fff;border-radius:8px;padding:6px 10px;font-size:12px;white-space:nowrap;opacity:0;transform:translate(-50%,-110%)}
-.insights{margin:0;padding:0;list-style:none;display:grid;gap:8px}
-.insights li{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:13.5px}
-.insights b{font-variant-numeric:tabular-nums}
-.rows{display:grid;gap:10px}
-.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}
-.row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:8px}
-.row .val{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
-.row .track{grid-column:1/-1;height:6px;border-radius:9px;background:var(--soft);overflow:hidden}.row .track i{display:block;height:100%;background:var(--blue);border-radius:9px}
-.row small{color:var(--mut);font-weight:400}
-.thumb{width:32px;height:32px;border-radius:6px;background:var(--soft);object-fit:cover;flex:none;display:grid;place-items:center;font-size:12px;color:var(--mut);font-weight:700}
-.rank{width:22px;height:22px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
-.heat{display:grid;grid-template-columns:34px repeat(24,minmax(0,1fr));gap:2px;font-size:11px;color:var(--mut)}
-.heat i{height:18px;border-radius:3px;background:var(--blue)}
-.split{display:flex;height:12px;border-radius:9px;overflow:hidden;margin:10px 0}
-.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut)}.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(--c)}
-.filters{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;align-items:end;margin-bottom:12px}
-.filters label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;gap:4px}.filters .q{grid-column:span 2}
-@media(max-width:600px){.filters .q{grid-column:1/-1}}
-.meta{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:10px;color:var(--mut);font-size:13px}
-.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
-table{border-collapse:collapse;width:100%;font-size:13px}
-th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
-th{background:var(--soft);font-weight:600;color:#4a4a4a}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:20px clamp(12px,2.4vw,28px) 48px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+h1{font-size:20px;margin:0;font-weight:700}.sub{color:var(--mut);font-size:12.5px;margin-top:2px}
+.acts{display:flex;gap:8px;align-items:center;position:relative}
+button,input{font:inherit;color:inherit}
+button{min-height:34px;padding:0 12px;border-radius:8px;border:1px solid #d0d0d0;background:var(--card);cursor:pointer;font-weight:550;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+button:hover{background:var(--soft)}button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+button.ic{padding:0 9px}button.pri{background:#303030;border-color:#303030;color:#fff}button.pri:hover{background:#1a1a1a}
+button.ghost{border-color:transparent;background:none;min-height:28px;padding:0 6px;color:var(--mut)}button.ghost:hover{background:var(--soft);color:var(--ink)}
+svg{width:16px;height:16px;flex:none}
+.pop{position:absolute;right:44px;top:40px;z-index:5;background:#fff;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.18);padding:8px;width:230px}
+.pop[hidden]{display:none}.pop button{width:100%;border:0;justify-content:flex-start;min-height:32px;font-weight:500}.pop button.on{background:var(--soft);font-weight:650}
+.pop .cu{border-top:1px solid var(--line);margin-top:6px;padding:8px 4px 2px;display:grid;gap:6px;font-size:12px;color:var(--mut)}
+.pop input{width:100%;min-height:32px;border:1px solid #d0d0d0;border-radius:8px;padding:0 8px}.pop .cu button{justify-content:center}
+.banner{border-radius:10px;padding:9px 13px;margin-bottom:14px;font-size:13px;background:#eaf4ff;color:#00408f}.banner.err{background:#fee9e8;color:var(--red)}.banner.demo{background:#fff1c2;color:#8a6100}
+.card{background:var(--card);border-radius:12px;box-shadow:0 1px 0 rgba(0,0,0,.06),0 0 0 1px rgba(0,0,0,.04)}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--line)}
+.search{display:flex;align-items:center;gap:6px;border:1px solid #d0d0d0;border-radius:8px;padding:0 10px;min-height:34px;flex:1;max-width:340px;color:var(--mut)}
+.search input{border:0;outline:0;flex:1;min-height:32px;background:none;color:var(--ink)}
+.dl{display:flex;gap:6px;align-items:center;color:var(--mut);font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;font-weight:600;color:var(--mut)}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
-tr.p{cursor:pointer}tr.p:hover td{background:#fafafa}
-tr.tot td{font-weight:700;background:var(--soft)}
-tr.det>td{padding:8px 8px 8px 28px;background:var(--soft)}tr.det table{background:var(--card);border-radius:8px}
-.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600;background:var(--soft);color:var(--mut)}
-.t-g{background:#cdfee1;color:#0c5132}.t-r{background:#fedad9;color:#8e0b21}.t-a{background:var(--amberbg);color:var(--amber)}.t-b{background:#e0f0ff;color:#00408f}
-.miss{color:var(--red)}
-.empty{padding:36px;text-align:center;color:var(--mut)}
-.more{display:block;margin:12px auto}.more[hidden]{display:none}
-.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#303030;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}.toast.on{opacity:1}
-.muted{color:var(--mut)}
-.loading{padding:60px 20px;text-align:center;color:var(--mut)}
-.prog{height:6px;background:var(--line);border-radius:9px;overflow:hidden;max-width:360px;margin:12px auto}.prog i{display:block;height:100%;width:40%;background:var(--blue);border-radius:9px;animation:slide 1.2s infinite ease-in-out}
-@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
-@media(prefers-reduced-motion:reduce){.dot.busy,.prog i{animation:none}.toast{transition:none}}
-.mini{min-height:28px;padding:0 9px;font-size:12px;border-radius:6px}
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;justify-content:center;align-items:flex-start;padding:24px 12px;overflow:auto;z-index:20}.modal.on{display:flex}
-.sheet{background:#fff;border-radius:12px;max-width:780px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}
-.mbar{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;border-radius:12px 12px 0 0;z-index:1}
-.rc{padding:28px clamp(16px,4vw,40px) 36px;color:#222}
-.rc-h{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:2px solid #222;padding-bottom:14px;margin-bottom:18px}
-.rc-h h3{margin:0 0 4px;font-size:22px}.rc-h .t{font-size:20px;font-weight:700;text-align:right}
-.rc .sm{font-size:12px;color:#555;line-height:1.55}
-.rc-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:18px}
-.rc-cols h4{margin:0 0 4px;font-size:11px;color:#777;font-weight:600}
-.rc table{font-size:13px;border:1px solid var(--line)}.rc td{white-space:normal}
-.rc-tot{margin-left:auto;max-width:300px;margin-top:14px}.rc-tot div{display:flex;justify-content:space-between;gap:12px;padding:4px 0;font-variant-numeric:tabular-nums}.rc-tot .g{border-top:2px solid #222;font-weight:700;font-size:15px;margin-top:4px;padding-top:8px}
-.rc-f{margin-top:26px;font-size:12px;color:#777;text-align:center}
-@media print{body{background:#fff}.wrap,.toast{display:none!important}.modal{position:static;display:block;background:none;padding:0;overflow:visible}.sheet{box-shadow:none;max-width:none}.mbar{display:none}}
+.ck{width:36px;padding-right:0}.ck input{width:16px;height:16px;cursor:pointer;vertical-align:middle}
+tr.p{cursor:pointer}tr.p:hover>td{background:#fafafa}
+.cs{color:var(--mut);max-width:320px;overflow:hidden;text-overflow:ellipsis}
+.st{font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:5px}.st i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.ok{color:var(--green)}.bad{color:var(--red)}.pend{color:var(--blue)}.na{color:var(--mut)}
+.chev{display:inline-block;width:14px;color:var(--mut);transition:transform .15s}.open .chev{transform:rotate(90deg)}
+tr.det>td{padding:0 14px 16px 50px;background:#fff;white-space:normal}
+.blend{border:1px solid var(--line);border-radius:10px;overflow:auto;margin-top:2px}
+.blend th{background:var(--soft)}.blend td,.blend th{padding:7px 12px}
+.blend .neg{color:var(--red)}.blend .tag{font-size:11px;color:var(--mut);margin-left:6px}
+.tot td{border-bottom:0;padding:5px 12px}.tot.big td{font-weight:700;background:#eaf4ff;border-top:1px solid var(--line)}.tot .l{text-align:right;color:var(--mut)}.tot.big .l{color:var(--ink)}
+.empty{padding:48px 20px;text-align:center;color:var(--mut)}
+.foot{color:var(--mut);font-size:12.5px;padding:10px 14px}
+.loading{padding:70px 20px;text-align:center;color:var(--mut)}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#303030;color:#fff;padding:9px 15px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}.toast.on{opacity:1}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;margin-right:6px;vertical-align:middle}.dot.busy{background:var(--blue);animation:p 1s infinite}.dot.err{background:var(--red)}
+@keyframes p{50%{opacity:.3}}@media(prefers-reduced-motion:reduce){.dot.busy{animation:none}}
+@media(max-width:700px){.hide-s{display:none}}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header class="top">
-    <div><h1>Payout Reconciliation</h1><div class="sub" id="shopName">Sales, payouts and customers in one place</div></div>
-    <div class="sync">
-      <span class="pill"><span class="dot" id="dot"></span><span id="syncText">Loading...</span></span>
-      <button id="refresh">Refresh</button>
-    </div>
-  </header>
-  <div id="banners"></div>
-  <div class="bar">
-    <nav class="tabs" id="tabs">
-      <button data-t="dash" class="on">Dashboard</button>
-      <button data-t="payouts">Payouts</button>
-      <button data-t="txns">Transactions</button>
-      <button data-t="products">Products</button>
-      <button data-t="orders">Orders</button>
-      <button data-t="customers">Customers</button>
-      <button data-t="reports">Reports</button>
-    </nav>
-    <div class="range">
-      <select id="range" aria-label="Date range">
-        <option value="7">Last 7 days</option>
-        <option value="30" selected>Last 30 days</option>
-        <option value="90">Last 90 days</option>
-        <option value="mtd">This month</option>
-        <option value="lm">Last month</option>
-        <option value="ytd">This year</option>
-        <option value="365">Last 12 months</option>
-        <option value="all">All time</option>
-        <option value="custom">Custom range</option>
-      </select>
-      <label class="dl">From<input type="date" id="from"></label><label class="dl">To<input type="date" id="to"></label>
-    </div>
+ <header class="top">
+  <div><h1>Payout Reconciliation</h1><div class="sub"><span class="dot" id="dot"></span><span id="syncText">Loading...</span></div></div>
+  <div class="acts">
+   <button id="calBtn" aria-haspopup="true" aria-expanded="false" title="Date range"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4.5" width="14" height="12.5" rx="2"/><path d="M3 8.5h14M7 2.5v4M13 2.5v4"/></svg><span id="calLbl">Last 30 days</span></button>
+   <button id="refresh" class="ic" title="Refresh (Shift + click reloads everything)" aria-label="Refresh"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.7h-3.7"/></svg></button>
+   <div class="pop" id="pop" hidden role="menu"></div>
   </div>
-  <main id="view"><div class="loading">Loading store data...<div class="prog"><i></i></div><div id="progText"></div></div></main>
+ </header>
+ <div id="banners"></div>
+ <main id="view"><div class="loading">Loading deposits...</div></main>
 </div>
 <div class="toast" id="toast"></div>
-<div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="Receipt"><div class="sheet"><div class="mbar"><button class="pri" id="mPdf">Download PDF</button><button id="mPrint">Print</button><button id="mClose">Close</button></div><div id="mBody"></div></div></div>
 
 <script>
 {
@@ -163,100 +82,65 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const LIVE=!!(window.shopify&&window.top!==window);
-const API='2025-10';
-let CUR='USD';
+const API='2025-10';let CUR='USD';
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-const LD=new Map();const ld=iso=>{if(!iso)return'';let v=LD.get(iso);if(!v){v=ymd(new Date(iso));LD.set(iso,v)}return v};
+const ld=iso=>iso?ymd(new Date(iso)):'';
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
-const money=(n,dp=2)=>{try{return new Intl.NumberFormat(undefined,{style:'currency',currency:CUR,minimumFractionDigits:dp,maximumFractionDigits:dp}).format(n||0)}catch(e){return(n||0).toFixed(dp)}};
-const mk=n=>Math.abs(n)>=10000?money(n,0):money(n);
+const money=n=>{try{return new Intl.NumberFormat(undefined,{style:'currency',currency:CUR}).format(n||0)}catch(e){return(n||0).toFixed(2)}};
 const nf=n=>(n||0).toLocaleString();
-const pc=n=>(isFinite(n)?(n*100).toFixed(1):'0.0')+'%';
 const nk=s=>String(s||'').trim().replace(/^#/,'').toLowerCase();
-const fmtDate=s=>{if(!s)return'';const d=new Date(s.length==10?s+'T12:00':s);return d.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})};
+const fmtDate=s=>s?new Date(s.length==10?s+'T12:00':s).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'';
 const fmtDT=s=>s?new Date(s).toLocaleString(undefined,{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}):'';
-const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const cardName=c=>String(c||'').replace(/_/g,' ').replace(/\b\w/g,m=>m.toUpperCase());
+const sum=(a,k)=>a.reduce((s,r)=>s+(r[k]||0),0);
 const toast=m=>{if(LIVE&&window.shopify?.toast){try{shopify.toast.show(m);return}catch(e){}}const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2200)};
-
-/* ---------- regions (zones) ---------- */
-const REGIONS=['North America','South America','Europe','Asia','Middle East','Africa','Oceania','Other'];
-const REG={};[['North America','US CA MX GT BZ SV HN NI CR PA CU DO HT JM BS BB TT AG DM GD KN LC VC PR VI VG KY BM AW CW SX BQ MQ GP BL MF PM TC MS AI GL'],
- ['South America','AR BO BR CL CO EC GY PY PE SR UY VE FK GF'],
- ['Europe','AL AD AT BY BE BA BG HR CY CZ DK EE FO FI FR DE GI GR GG HU IS IE IM IT JE XK LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA AX SJ'],
- ['Asia','AF AM AZ BD BT BN KH CN GE HK IN ID JP KZ KG LA MO MY MV MN MM NP KP PK PH SG KR LK TW TJ TH TL TM UZ VN'],
- ['Middle East','AE SA QA KW BH OM YE IQ IR SY JO LB IL PS TR'],
- ['Africa','DZ AO BJ BW BF BI CV CM CF TD KM CG CD CI DJ EG GQ ER SZ ET GA GM GH GN GW KE LS LR LY MG MW ML MR MU YT MA MZ NA NE NG RE RW SH ST SN SC SL SO ZA SS SD TZ TG TN UG EH ZM ZW'],
- ['Oceania','AU NZ FJ PG SB VU NC PF WS TO KI FM MH PW NR TV CK NU AS GU MP WF TK NF']].forEach(([r,l])=>l.split(' ').forEach(c=>REG[c]=r));
-const region=o=>REG[o.cc]||'Other';
+const ICON={csv:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M4 14.5V16h12v-1.5"/></svg>'};
 
 /* ---------- state ---------- */
-const D={orders:new Map(),txns:new Map(),payouts:new Map(),lastSync:null,shop:'',shopName:'',images:{},noPayments:'',warn:''};
-const FDEF={payouts:()=>({}),txns:()=>({}),orders:()=>({}),products:()=>({sort:'a',by:'a'}),customers:()=>({sort:'spent',show:'all'})};
-const UI={tab:'dash',range:'30',from:'',to:'',limit:Infinity,open:new Set(),metric:'revenue',drill:null,rep:null,
- sel:{payouts:new Set(),txns:new Set(),orders:new Set(),products:new Set(),customers:new Set()},
- f:{payouts:{},txns:{},orders:{},products:{sort:'a',by:'a'},customers:{sort:'spent',show:'all'}}};
+const D={orders:new Map(),txns:new Map(),payouts:new Map(),lastSync:null,shop:'',shopName:'',noPayments:'',warn:''};
+const UI={range:'30',from:'',to:'',q:'',open:new Set(),sel:new Set()};
 let syncing=false,syncErr='',progMsg='';
 
-/* ---------- storage (IndexedDB cache, so the app does not reload everything each time) ---------- */
+/* ---------- cache (IndexedDB, only for speed) ---------- */
 const DB={o(){return new Promise((res,rej)=>{const r=indexedDB.open('payout-recon-app',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})},
  async get(k){try{const db=await this.o();return await new Promise(res=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res()})}catch(e){return}},
  async set(k,v){try{const db=await this.o();await new Promise(res=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=res})}catch(e){}}};
 const key=()=>'data:'+(D.shop||'demo');
-const save=()=>DB.set(key(),{v:3,shopInfo:D.shopInfo,orders:[...D.orders.values()],txns:[...D.txns.values()],payouts:[...D.payouts.values()],lastSync:D.lastSync,images:D.images,cur:CUR,shopName:D.shopName});
-async function load(){const d=await DB.get(key());if(!d||d.v!==3)return false;D.shopInfo=d.shopInfo||null;D.orders=new Map(d.orders.map(o=>[o.id,o]));D.txns=new Map(d.txns.map(t=>[t.id,t]));D.payouts=new Map(d.payouts.map(p=>[p.id,p]));D.lastSync=d.lastSync;D.images=d.images||{};CUR=d.cur||CUR;D.shopName=d.shopName||'';return true}
+const save=()=>DB.set(key(),{v:4,orders:[...D.orders.values()],txns:[...D.txns.values()],payouts:[...D.payouts.values()],lastSync:D.lastSync,cur:CUR,shopName:D.shopName,noPayments:D.noPayments});
+async function load(){const d=await DB.get(key());if(!d||d.v!==4)return false;D.orders=new Map(d.orders.map(o=>[o.id,o]));D.txns=new Map(d.txns.map(t=>[t.id,t]));D.payouts=new Map(d.payouts.map(p=>[p.id,p]));D.lastSync=d.lastSync;CUR=d.cur||CUR;D.shopName=d.shopName||'';D.noPayments=d.noPayments||'';return true}
 
 /* ---------- Shopify Admin GraphQL (Direct API access, no backend) ---------- */
 async function gql(query,variables){
- for(let a=0;a<8;a++){
-  let j;
+ for(let a=0;a<8;a++){let j;
   try{const r=await fetch(`shopify:admin/api/${API}/graphql.json`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query,variables})});j=await r.json()}
   catch(e){if(a<3){await sleep(1500);continue}throw e}
   const errs=j.errors||[];const codes=errs.map(e=>e.extensions?.code||'').join(',');
   if(codes.includes('THROTTLED')){await sleep(2000+a*1500);continue}
   if(errs.length&&!j.data){const err=new Error(errs.map(e=>e.message).join(' | '));err.code=codes;throw err}
   if(errs.length)D.warn=errs.map(e=>e.message).join(' | ');
-  const ts=j.extensions?.cost?.throttleStatus;
-  if(ts){const need=ts.maximumAvailable*0.4;if(ts.currentlyAvailable<need)await sleep(Math.min(8000,(need-ts.currentlyAvailable)/ts.restoreRate*1000))}
+  const ts=j.extensions?.cost?.throttleStatus;if(ts){const need=ts.maximumAvailable*0.4;if(ts.currentlyAvailable<need)await sleep(Math.min(8000,(need-ts.currentlyAvailable)/ts.restoreRate*1000))}
   return j.data}
  throw new Error('Shopify is busy right now. Please click Refresh in a moment.')}
-async function pageAll(q,vars,get,onNodes,n){
- let after=null;
- do{let d;
-  try{d=await gql(q,{...vars,after,n})}
-  catch(e){if(/MAX_COST|cost/i.test((e.code||'')+e.message)&&n>2){n=Math.max(2,Math.floor(n/2));continue}throw e}
-  const c=get(d);if(!c)return false;onNodes(c.nodes);after=c.pageInfo.hasNextPage?c.pageInfo.endCursor:null}
- while(after);return true}
+async function pageAll(q,vars,get,onNodes,n){let after=null;
+ do{let d;try{d=await gql(q,{...vars,after,n})}catch(e){if(/MAX_COST|cost/i.test((e.code||'')+e.message)&&n>2){n=Math.max(2,Math.floor(n/2));continue}throw e}
+  const c=get(d);if(!c)return false;onNodes(c.nodes);after=c.pageInfo.hasNextPage?c.pageInfo.endCursor:null}while(after);return true}
 
-const Q_SHOP=`{shop{name email myshopifyDomain currencyCode billingAddress{address1 address2 city province zip country phone}}}`;
+const Q_SHOP=`{shop{name myshopifyDomain currencyCode}}`;
 const Q_ORDERS=`query($after:String,$q:String,$n:Int!){orders(first:$n,after:$after,query:$q,sortKey:UPDATED_AT){pageInfo{hasNextPage endCursor}nodes{
- subtotalPriceSet{shopMoney{amount}} totalShippingPriceSet{shopMoney{amount}} totalTaxSet{shopMoney{amount}} totalDiscountsSet{shopMoney{amount}}
- id legacyResourceId name createdAt updatedAt cancelledAt test displayFinancialStatus displayFulfillmentStatus sourceName paymentGatewayNames
- totalPriceSet{shopMoney{amount}} totalRefundedSet{shopMoney{amount}}
- customer{legacyResourceId displayName email}
- billingAddress{name company address1 address2 city province zip country countryCodeV2 phone}
- shippingAddress{name company address1 address2 city province zip country countryCodeV2}
- purchasingEntity{...on PurchasingCompany{company{name}}}
- transactions(first:10){id kind status processedAt createdAt gateway amountSet{shopMoney{amount}} paymentDetails{...on CardPaymentDetails{company}}}
- lineItems(first:10){nodes{title variantTitle sku quantity product{id} originalTotalSet{shopMoney{amount}}}}}}}`;
-const Q_PAYOUTS=`query($after:String,$q:String,$n:Int!){shopifyPaymentsAccount{payouts(first:$n,after:$after,query:$q,sortKey:ISSUED_AT,reverse:true){pageInfo{hasNextPage endCursor}nodes{id legacyResourceId issuedAt status net{amount currencyCode}}}}}`;
+ id legacyResourceId name createdAt cancelledAt paymentGatewayNames totalPriceSet{shopMoney{amount}}
+ customer{legacyResourceId displayName email} billingAddress{name company} purchasingEntity{...on PurchasingCompany{company{name}}}
+ transactions(first:10){id kind status processedAt createdAt gateway amountSet{shopMoney{amount}} paymentDetails{...on CardPaymentDetails{company}}}}}}`;
+const Q_PAYOUTS=`query($after:String,$q:String,$n:Int!){shopifyPaymentsAccount{payouts(first:$n,after:$after,query:$q,sortKey:ISSUED_AT,reverse:true){pageInfo{hasNextPage endCursor}nodes{id legacyResourceId issuedAt status net{amount}}}}}`;
 const Q_TXNS=`query($after:String,$q:String,$n:Int!){shopifyPaymentsAccount{balanceTransactions(first:$n,after:$after,query:$q,hideTransfers:true,sortKey:PROCESSED_AT,reverse:true){pageInfo{hasNextPage endCursor}nodes{
- id type test transactionDate sourceType amount{amount currencyCode} fee{amount} net{amount} associatedOrder{id name} associatedPayout{id status}}}}}`;
-const Q_IMG=`query($ids:[ID!]!){nodes(ids:$ids){...on Product{id featuredMedia{preview{image{url(transform:{maxWidth:96})}}}}}}`;
+ id type transactionDate amount{amount} fee{amount} net{amount} associatedOrder{id name} associatedPayout{id status}}}}}`;
 
-const AD=a=>a?{name:a.name||'',company:a.company||'',a1:a.address1||'',a2:a.address2||'',city:a.city||'',prov:a.province||'',zip:a.zip||'',country:a.country||'',phone:a.phone||''}:null;
-const M$=x=>+(x?.shopMoney?.amount||0);
-function normOrder(n){const addr=n.shippingAddress||n.billingAddress||{};const card=(n.transactions||[]).find(t=>t.paymentDetails?.company)?.paymentDetails.company||'';
- return{id:String(n.legacyResourceId||n.id),name:n.name,created:n.createdAt,updated:n.updatedAt,cancelled:!!n.cancelledAt,test:!!n.test,
-  fin:(n.displayFinancialStatus||'').toLowerCase().replace(/_/g,' '),ful:(n.displayFulfillmentStatus||'').toLowerCase().replace(/_/g,' '),source:n.sourceName||'',
-  total:+(n.totalPriceSet?.shopMoney?.amount||0),refunded:+(n.totalRefundedSet?.shopMoney?.amount||0),gateway:(n.paymentGatewayNames||[]).join(', '),card,
+function normOrder(n){const card=(n.transactions||[]).find(t=>t.paymentDetails?.company)?.paymentDetails.company||'';
+ return{id:String(n.legacyResourceId||n.id),name:n.name,created:n.createdAt,cancelled:!!n.cancelledAt,total:+(n.totalPriceSet?.shopMoney?.amount||0),gateway:(n.paymentGatewayNames||[]).join(', '),card,
   custId:n.customer?.legacyResourceId?String(n.customer.legacyResourceId):'',customer:n.customer?.displayName||n.billingAddress?.name||'',email:(n.customer?.email||'').toLowerCase(),
-  company:n.purchasingEntity?.company?.name||n.billingAddress?.company||'',country:addr.country||'',cc:addr.countryCodeV2||'',city:addr.city||'',
-  sub:M$(n.subtotalPriceSet),ship:M$(n.totalShippingPriceSet),tax:M$(n.totalTaxSet),disc:M$(n.totalDiscountsSet),bill:AD(n.billingAddress),shipTo:AD(n.shippingAddress),
-  txs:(n.transactions||[]).filter(t=>t.status=='SUCCESS'&&/^(SALE|CAPTURE|REFUND)$/.test(t.kind||'')).map(t=>({id:String(t.id||'').split('/').pop(),kind:t.kind.toLowerCase(),date:t.processedAt||t.createdAt,amount:+(t.amountSet?.shopMoney?.amount||0),gateway:t.gateway||''})),
-  items:(n.lineItems?.nodes||[]).map(l=>({t:l.title,v:l.variantTitle&&l.variantTitle!='Default Title'?l.variantTitle:'',sku:l.sku||'',q:l.quantity,a:+(l.originalTotalSet?.shopMoney?.amount||0),p:l.product?.id||''}))}}
-const normTxn=t=>({id:t.id,date:t.transactionDate,type:(t.type||'').toLowerCase(),src:(t.sourceType||'').toLowerCase(),test:!!t.test,amount:+t.amount.amount,fee:+t.fee.amount,net:+t.net.amount,
- orderName:t.associatedOrder?.name||'',payoutId:t.associatedPayout?.id||'',payoutStatus:(t.associatedPayout?.status||'').toLowerCase()});
+  company:n.purchasingEntity?.company?.name||n.billingAddress?.company||'',
+  txs:(n.transactions||[]).filter(t=>t.status=='SUCCESS'&&/^(SALE|CAPTURE|REFUND)$/.test(t.kind||'')).map(t=>({id:String(t.id||'').split('/').pop(),kind:t.kind.toLowerCase(),date:t.processedAt||t.createdAt,amount:+(t.amountSet?.shopMoney?.amount||0),gateway:t.gateway||''}))}}
+const normTxn=t=>({id:t.id,date:t.transactionDate,type:(t.type||'').toLowerCase(),amount:+t.amount.amount,fee:+t.fee.amount,net:+t.net.amount,orderName:t.associatedOrder?.name||'',payoutId:t.associatedPayout?.id||''});
 const normPayout=p=>({id:p.id,num:String(p.legacyResourceId||''),date:p.issuedAt,status:(p.status||'').toLowerCase(),net:+p.net.amount});
 
 /* ---------- sync ---------- */
@@ -264,501 +148,160 @@ async function sync(full){
  if(syncing)return;syncing=true;syncErr='';setStatus();
  try{
   if(!LIVE){if(!D.orders.size)demo();D.lastSync=new Date().toISOString();return}
-  const s=await gql(Q_SHOP);CUR=s.shop.currencyCode||CUR;D.shopName=s.shop.name;D.shopInfo={name:s.shop.name,email:s.shop.email||'',addr:AD(s.shop.billingAddress)};
-  if(D.shop!==s.shop.myshopifyDomain){D.shop=s.shop.myshopifyDomain;await load();if(UI.tab)render()}
+  const s=await gql(Q_SHOP);CUR=s.shop.currencyCode||CUR;D.shopName=s.shop.name;
+  if(D.shop!==s.shop.myshopifyDomain){D.shop=s.shop.myshopifyDomain;await load();render()}
   if(full){D.orders.clear();D.txns.clear();D.payouts.clear();D.lastSync=null}
-  const started=new Date().toISOString();const last=D.lastSync?Date.parse(D.lastSync):0;
-  const since=last?new Date(last-3600e3).toISOString():null;
+  const started=new Date().toISOString(),last=D.lastSync?Date.parse(D.lastSync):0;
   progress('Loading orders...');
-  await pageAll(Q_ORDERS,{q:since?`updated_at:>'${since}'`:null},d=>d.orders,ns=>{ns.forEach(n=>{const o=normOrder(n);D.orders.set(o.id,o)});progress(`Orders: ${nf(D.orders.size)}`)},12);
+  await pageAll(Q_ORDERS,{q:last?`updated_at:>'${new Date(last-3600e3).toISOString()}'`:null},d=>d.orders,ns=>{ns.forEach(n=>{const o=normOrder(n);D.orders.set(o.id,o)});progress(`Orders: ${nf(D.orders.size)}`)},20);
   try{
-   const pSince=last?ymd(new Date(last-30*864e5)):null;
-   const okP=await pageAll(Q_PAYOUTS,{q:pSince?`issued_at:>=${pSince}`:null},d=>d.shopifyPaymentsAccount?.payouts,ns=>{ns.forEach(p=>D.payouts.set(p.id,normPayout(p)));progress(`Payouts: ${nf(D.payouts.size)}`)},100);
-   if(!okP)throw new Error('Shopify Payments is not active on this store, so payouts are not available.');
-   const tSince=last?ymd(new Date(last-21*864e5)):null;
-   await pageAll(Q_TXNS,{q:tSince?`processed_at:>=${tSince}`:null},d=>d.shopifyPaymentsAccount?.balanceTransactions,ns=>{ns.forEach(t=>D.txns.set(t.id,normTxn(t)));progress(`Transactions: ${nf(D.txns.size)}`)},100);
+   const okP=await pageAll(Q_PAYOUTS,{q:last?`issued_at:>=${ymd(new Date(last-30*864e5))}`:null},d=>d.shopifyPaymentsAccount?.payouts,ns=>{ns.forEach(p=>D.payouts.set(p.id,normPayout(p)));progress(`Deposits: ${nf(D.payouts.size)}`)},100);
+   if(!okP)throw new Error('This store does not use Shopify Payments, so there are no bank deposits from Shopify.');
+   await pageAll(Q_TXNS,{q:last?`processed_at:>=${ymd(new Date(last-21*864e5))}`:null},d=>d.shopifyPaymentsAccount?.balanceTransactions,ns=>{ns.forEach(t=>D.txns.set(t.id,normTxn(t)));progress(`Transactions: ${nf(D.txns.size)}`)},100);
    D.noPayments='';
   }catch(e){D.noPayments=e.message}
   D.lastSync=started;
  }catch(e){syncErr=e.message||String(e)}
- finally{syncing=false;await save();setStatus();render();if(LIVE&&!syncErr)fetchImages()}}
-function progress(m){progMsg=m;const p=$('#progText');if(p)p.textContent=m;setStatus()}
-function setStatus(){const dot=$('#dot');dot.className='dot'+(syncing?' busy':syncErr?' err':'');
- $('#syncText').textContent=syncing?(progMsg||'Updating...'):syncErr?'Update failed':D.lastSync?`Last updated: ${fmtDT(D.lastSync)} · ${nf(D.orders.size)} orders · ${nf(D.payouts.size)} payouts`:'Waiting';
- if(D.shopName)$('#shopName').textContent=D.shopName+(LIVE?'':' (demo)');
- const b=[];if(!LIVE)b.push('<div class="banner demo">Demo mode: this is sample data, not real store data. Once installed in Shopify Admin, the app shows live store data automatically.</div>');
+ finally{syncing=false;progMsg='';await save();setStatus();render()}}
+function progress(m){progMsg=m;setStatus()}
+function setStatus(){$('#dot').className='dot'+(syncing?' busy':syncErr?' err':'');
+ $('#syncText').textContent=(D.shopName?D.shopName+(LIVE?'':' (demo)')+' · ':'')+(syncing?(progMsg||'Updating...'):syncErr?'Update failed':D.lastSync?`Updated ${fmtDT(D.lastSync)}`:'');
+ const b=[];if(!LIVE)b.push('<div class="banner demo">Demo mode: sample data. Inside Shopify Admin the app shows the store\'s real deposits.</div>');
  if(syncErr)b.push(`<div class="banner err">Data could not be updated: ${esc(syncErr)}</div>`);
- if(D.noPayments)b.push(`<div class="banner info">Payouts: ${esc(D.noPayments)}</div>`);
- if(D.warn&&LIVE)b.push(`<div class="banner info">Some fields could not be loaded (permission): ${esc(D.warn.slice(0,220))}</div>`);
+ if(FALLBACK())b.push(`<div class="banner">${esc(D.noPayments)} Order payments are grouped by day below, so you can see how the report looks.</div>`);
+ if(D.warn&&LIVE)b.push(`<div class="banner">Some fields could not be loaded (permission): ${esc(D.warn.slice(0,200))}</div>`);
  $('#banners').innerHTML=b.join('')}
-async function fetchImages(){const top=topProducts(ordersInRange(),5).map(p=>p.p).filter(id=>id&&!(id in D.images));if(!top.length)return;
- try{const d=await gql(Q_IMG,{ids:top});(d.nodes||[]).forEach(n=>{if(n)D.images[n.id]=n.featuredMedia?.preview?.image?.url||''});top.forEach(id=>{if(!(id in D.images))D.images[id]=''});await save();if(UI.tab=='dash')render()}catch(e){}}
 
-/* ---------- date range ---------- */
+/* ---------- date range (calendar icon) ---------- */
+const RANGES=[['7','Last 7 days'],['30','Last 30 days'],['90','Last 90 days'],['mtd','This month'],['lm','Last month'],['ytd','This year'],['all','All time']];
 function bounds(){const now=new Date(),t=ymd(now);let f=null,to=t;
- switch(UI.range){case'7':f=ymd(addDays(now,-6));break;case'30':f=ymd(addDays(now,-29));break;case'90':f=ymd(addDays(now,-89));break;case'365':f=ymd(addDays(now,-364));break;
+ switch(UI.range){case'7':f=ymd(addDays(now,-6));break;case'30':f=ymd(addDays(now,-29));break;case'90':f=ymd(addDays(now,-89));break;
   case'mtd':f=`${now.getFullYear()}-${pad(now.getMonth()+1)}-01`;break;
-  case'lm':{const a=new Date(now.getFullYear(),now.getMonth()-1,1),b=new Date(now.getFullYear(),now.getMonth(),0);f=ymd(a);to=ymd(b);break}
-  case'ytd':f=`${now.getFullYear()}-01-01`;break;case'all':f=null;break;case'custom':f=UI.from||null;to=UI.to||t;break}
+  case'lm':f=ymd(new Date(now.getFullYear(),now.getMonth()-1,1));to=ymd(new Date(now.getFullYear(),now.getMonth(),0));break;
+  case'ytd':f=`${now.getFullYear()}-01-01`;break;case'custom':f=UI.from||null;to=UI.to||t;break}
  return{f,to}}
-function prevBounds(){const{f,to}=bounds();if(!f)return null;const a=new Date(f+'T12:00'),b=new Date(to+'T12:00');const len=Math.round((b-a)/864e5)+1;return{f:ymd(addDays(a,-len)),to:ymd(addDays(a,-1)),len}}
 const inB=(d,b)=>!!d&&(!b.f||d>=b.f)&&d<=b.to;
-const live=o=>!o.cancelled;
-const ordersInRange=(b=bounds())=>[...D.orders.values()].filter(o=>live(o)&&inB(ld(o.created),b));
-const ckey=o=>o.custId||o.email||o.customer||'guest';
+function drawPop(){const b=bounds();$('#pop').innerHTML=RANGES.map(([v,l])=>`<button data-r="${v}" class="${UI.range==v?'on':''}" role="menuitem">${l}</button>`).join('')+
+ `<div class="cu">Custom range<input type="date" id="cf" value="${esc(UI.range=='custom'?UI.from:b.f||'')}" aria-label="From"><input type="date" id="ct" value="${esc(b.to)}" aria-label="To"><button class="pri" id="capply">Apply</button></div>`;
+ $('#calLbl').textContent=UI.range=='custom'?'Custom range':(RANGES.find(r=>r[0]==UI.range)||[])[1]}
+function togglePop(open){const p=$('#pop');open=open??p.hidden;if(open)drawPop();p.hidden=!open;$('#calBtn').setAttribute('aria-expanded',open)}
 
-/* ---------- analytics ---------- */
-function topProducts(os,n){const m=new Map();for(const o of os)for(const i of o.items){let p=m.get(i.t);if(!p){p={t:i.t,p:i.p,q:0,a:0,orders:0};m.set(i.t,p)}p.q+=i.q;p.a+=i.a;p.orders++}
- return[...m.values()].sort((a,b)=>b.a-a.a).slice(0,n)}
-function firstOrderMap(){const m=new Map();for(const o of D.orders.values()){if(!live(o))continue;const k=ckey(o),d=ld(o.created);if(!m.has(k)||d<m.get(k))m.set(k,d)}return m}
-function stats(os){const c=new Set(os.map(ckey));const sales=os.reduce((a,o)=>a+o.total,0),ref=os.reduce((a,o)=>a+o.refunded,0);return{sales,ref,orders:os.length,cust:c.size,aov:os.length?sales/os.length:0,net:sales-ref}}
-function fees(b){let fee=0,gross=0;for(const t of D.txns.values())if(inB(ld(t.date),b)){fee+=t.fee;if(t.type=='charge')gross+=t.amount}return{fee,gross}}
-function series(os,b){const days=[];const start=b.f||(os.length?os.reduce((m,o)=>{const d=ld(o.created);return d<m?d:m},'9999'):ymd(new Date()));
- let d=new Date(start+'T12:00');const end=new Date(b.to+'T12:00');const span=Math.round((end-d)/864e5)+1;const g=span>400?'month':span>120?'week':'day';
- const bk=s=>{if(g=='day')return s;const x=new Date(s+'T12:00');if(g=='month')return s.slice(0,7);x.setDate(x.getDate()-((x.getDay()+6)%7));return ymd(x)};
- const m=new Map();for(;d<=end;d=addDays(d,1)){const k=bk(ymd(d));if(!m.has(k))m.set(k,{k,rev:0,ord:0,cs:new Set()})}
- for(const o of os){const r=m.get(bk(ld(o.created)));if(!r)continue;r.rev+=o.total;r.ord++;r.cs.add(ckey(o))}
- return{g,pts:[...m.values()].map(r=>({k:r.k,revenue:r.rev,orders:r.ord,customers:r.cs.size}))}}
-
-/* ---------- joined rows ---------- */
-let OIDX=null;
-function orderByName(name){if(!OIDX){OIDX=new Map();for(const o of D.orders.values())OIDX.set(nk(o.name),o)}return OIDX.get(nk(name))}
-/* When Shopify Payments is not active there are no payout transactions, so the order payments recorded on each order are used instead (fb = fallback, never part of a payout) */
+/* ---------- the blended report: deposit -> transactions -> order -> customer ---------- */
 const FALLBACK=()=>!D.txns.size&&!!D.noPayments;
-function baseTxns(){if(!FALLBACK())return[...D.txns.values()];const out=[];
- for(const o of D.orders.values())for(const t of(o.txs||[])){const a=t.kind=='refund'?-Math.abs(t.amount):t.amount;out.push({id:'o'+o.id+'-'+t.id,date:t.date,type:t.kind,src:t.kind,test:false,amount:a,fee:0,net:a,orderName:o.name,payoutId:'',payoutStatus:'',fb:true,gw:t.gateway})}
- return out}
-function txRows(){return baseTxns().map(t=>{const o=t.orderName?orderByName(t.orderName):null;const p=D.payouts.get(t.payoutId);const isR=t.type.includes('refund');
- return{...t,order:t.orderName,orderId:o?.id||'',customer:o?.customer||'',custId:o?.custId||'',email:o?.email||'',company:o?.company||'',country:o?.country||'',card:o?.card||t.gw||o?.gateway||'',
-  linked:!!o,gross:!isR&&t.amount>0?t.amount:0,refundedAmt:isR?Math.abs(t.amount):0,payoutDate:p?ld(p.date):'',deposit:p?p.net:'',pStatus:p?.status||t.payoutStatus||(t.fb?'no payout':'')}})}
-function payoutGroups(R){const m=new Map();
- for(const p of D.payouts.values())m.set(p.id,{id:p.id,num:p.num,date:ld(p.date),status:p.status,deposit:p.net,rows:[],gross:0,ref:0,fee:0,net:0,cs:new Set()});
- for(const r of R){if(r.fb)continue;let g=m.get(r.payoutId);if(!g){g={id:r.payoutId||'none',num:'',date:'',status:r.payoutStatus||'pending',deposit:null,rows:[],gross:0,ref:0,fee:0,net:0,cs:new Set()};m.set(g.id,g)}
-  g.rows.push(r);g.gross+=r.gross;g.ref+=r.refundedAmt;g.fee+=r.fee;g.net+=r.net;if(r.customer||r.order)g.cs.add(r.customer||r.order)}
- for(const g of m.values()){g.match=g.deposit==null||!g.rows.length?'unv':Math.abs(g.deposit-g.net)<0.01?'match':'mismatch'}
+let OIDX=null;const orderByName=n=>{if(!OIDX){OIDX=new Map();for(const o of D.orders.values())OIDX.set(nk(o.name),o)}return OIDX.get(nk(n))};
+const tLabel=t=>t=='charge'||t=='sale'||t=='capture'?'':/tax/.test(t)?'Marketplace sales tax':cardName(t);
+function rows(){const src=FALLBACK()?[...D.orders.values()].flatMap(o=>(o.txs||[]).map(t=>{const a=t.kind=='refund'?-Math.abs(t.amount):t.amount;return{id:o.id+'-'+t.id,date:t.date,type:t.kind,amount:a,fee:0,net:a,orderName:o.name,payoutId:'day:'+ld(t.date),gw:t.gateway}})):[...D.txns.values()];
+ return src.map(t=>{const o=t.orderName?orderByName(t.orderName):null;const ref=t.type.includes('refund');
+  return{...t,order:t.orderName,orderId:o?.id||'',customer:o?.customer||'',custId:o?.custId||'',email:o?.email||'',company:o?.company||'',card:cardName(o?.card||t.gw||o?.gateway||''),
+   label:tLabel(t.type),gross:!ref&&t.amount>0?t.amount:0,refunded:ref?Math.abs(t.amount):0}})}
+function groups(){OIDX=null;const R=rows(),m=new Map();
+ if(!FALLBACK())for(const p of D.payouts.values())m.set(p.id,{id:p.id,num:p.num,date:ld(p.date),status:p.status,deposit:p.net,rows:[]});
+ for(const r of R){const id=r.payoutId||'pending';let g=m.get(id);if(!g){g={id,num:'',date:id.startsWith('day:')?id.slice(4):'',status:id.startsWith('day:')?'no payout':'pending',deposit:null,rows:[]};m.set(id,g)}g.rows.push(r)}
+ for(const g of m.values()){g.rows.sort((a,b)=>nk(b.order).localeCompare(nk(a.order),undefined,{numeric:true}));
+  g.charge=sum(g.rows,'amount');g.fee=sum(g.rows,'fee');g.net=sum(g.rows,'net');g.gross=sum(g.rows,'gross');g.refunded=sum(g.rows,'refunded');
+  g.custs=[...new Set(g.rows.map(r=>r.customer||r.label).filter(Boolean))];g.orders=new Set(g.rows.map(r=>r.order).filter(Boolean)).size;
+  g.match=g.deposit==null?'na':!g.rows.length?'unv':Math.abs(g.deposit-g.net)<0.01?'match':'mismatch'}
  return[...m.values()].sort((a,b)=>(b.date||'9999').localeCompare(a.date||'9999'))}
-function customerRows(){const first=firstOrderMap(),b=bounds(),today=ymd(new Date()),risk=ymd(addDays(new Date(),-90));const m=new Map();
- for(const o of D.orders.values()){if(!live(o))continue;const k=ckey(o);let c=m.get(k);if(!c){c={k,cc:o.cc,name:o.customer||'Guest',custId:o.custId,email:o.email,company:o.company,country:o.country,city:o.city,orders:0,spent:0,first:'',last:'',rOrders:0,rSpent:0};m.set(k,c)}
-  const d=ld(o.created);c.orders++;c.spent+=o.total-o.refunded;if(!c.first||d<c.first)c.first=d;if(!c.last||d>c.last){c.last=d;c.country=o.country||c.country;c.cc=o.cc||c.cc;c.city=o.city||c.city;c.company=o.company||c.company;c.name=o.customer||c.name}
-  if(inB(d,b)){c.rOrders++;c.rSpent+=o.total-o.refunded}}
- for(const c of m.values()){c.aov=c.orders?c.spent/c.orders:0;c.seg=c.orders>=2&&c.last<risk?'risk':c.orders>=2?'returning':'new'}
- return[...m.values()]}
+function visible(){const b=bounds(),q=UI.q.trim().toLowerCase(),qn=parseFloat(q.replace(/[^\d.]/g,''));
+ return groups().filter(g=>(g.date?inB(g.date,b)||g.status=='scheduled'||g.status=='in_transit':true)&&(g.rows.length||g.deposit)&&
+  (!q||(g.date||'').includes(q)||(!isNaN(qn)&&Math.abs((g.deposit??g.net)-qn)<0.005)||g.rows.some(r=>[r.order,r.customer,r.custId,r.company,r.email].some(v=>String(v||'').toLowerCase().includes(q))||nk(r.order)==nk(q)))) }
+const STATUS={match:['ok','Matched'],mismatch:['bad','Difference'],unv:['na','No transactions'],na:['na','']};
+const PST={paid:'Paid',in_transit:'In transit',scheduled:'Scheduled',failed:'Failed',canceled:'Canceled',pending:'Not yet paid out','no payout':'No Shopify payout'};
+function stBadge(g){if(g.status!='paid'&&g.status!='failed'&&g.status!='canceled')return`<span class="st pend"><i></i>${esc(PST[g.status]||g.status)}</span>`;const[c,l]=STATUS[g.match];return`<span class="st ${c}"><i></i>${l||esc(PST[g.status])}</span>`}
+const neg=v=>v<0?`<span class="neg">-${money(-v)}</span>`:money(v);
+function blend(g){return`<div class="blend"><table><thead><tr><th>Order #</th><th>Customer</th><th>Customer ID</th><th class="hide-s">Company</th><th class="hide-s">Card</th><th class="n">Charge</th><th class="n">Fee</th><th class="n">Net</th></tr></thead><tbody>${
+ g.rows.map(r=>`<tr><td><b>${esc(r.order)||'-'}</b></td><td>${esc(r.customer||r.label||'-')}${r.customer&&r.label?`<span class="tag">${esc(r.label)}</span>`:''}</td><td>${esc(r.custId)}</td><td class="hide-s">${esc(r.company)}</td><td class="hide-s">${esc(r.card)}</td><td class="n">${neg(r.amount)}</td><td class="n">${r.fee?neg(-r.fee):money(0)}</td><td class="n">${neg(r.net)}</td></tr>`).join('')}
+ <tr class="tot"><td colspan="5" class="l">Total charges &amp; tax</td><td class="n">${neg(g.charge)}</td><td></td><td></td></tr>
+ <tr class="tot"><td colspan="5" class="l">Processing fees</td><td></td><td class="n">${neg(-g.fee)}</td><td></td></tr>
+ <tr class="tot big"><td colspan="5" class="l">Net bank deposit</td><td></td><td></td><td class="n">${neg(g.net)}</td></tr>
+ ${g.deposit!=null?`<tr class="tot"><td colspan="5" class="l">Bank deposit per Shopify</td><td></td><td></td><td class="n">${neg(g.deposit)}</td></tr><tr class="tot"><td colspan="5" class="l">Difference</td><td></td><td></td><td class="n ${Math.abs(g.deposit-g.net)<0.01?'ok':'bad'}">${neg(g.deposit-g.net)}</td></tr>`:''}
+ </tbody></table></div>`}
 
-/* ---------- filters ---------- */
-const FIELDS={txns:{all:'All fields',order:'Order name',orderId:'Order ID',customer:'Customer name',custId:'Customer ID',email:'Email',company:'Company',amount:'Amount',card:'Card type'},
- orders:{all:'All fields',name:'Order name',id:'Order ID',customer:'Customer name',custId:'Customer ID',email:'Email',company:'Company',country:'Country',product:'Product',amount:'Amount'},
- customers:{all:'All fields',name:'Customer name',custId:'Customer ID',email:'Email',company:'Company',country:'Country',city:'City'}};
-const AMT={txns:['amount','gross','refundedAmt','fee','net'],orders:['total','refunded'],customers:['spent']};
-const num=v=>{const s=String(v??'').replace(/[^\d.\-]/g,'');const n=parseFloat(s);return isNaN(n)?0:n};
-function qMatch(r,q,field,tab){if(!q)return true;const ql=q.toLowerCase().trim();if(!ql)return true;const isN=/^[^\d\-a-z]?\s*-?[\d,]+(\.\d+)?$/.test(ql),qn=Math.abs(num(ql));
- const keys=field&&field!='all'?(field=='amount'?AMT[tab]:[field]):Object.keys(FIELDS[tab]).filter(k=>k!='all'&&k!='amount').concat(AMT[tab]);
- return keys.some(k=>{if(k=='product')return(r.items||[]).some(i=>i.t.toLowerCase().includes(ql));const v=r[k];if(v==null||v==='')return false;
-  if(typeof v=='number')return isN&&Math.abs(Math.abs(v)-qn)<0.005;const s=String(v).toLowerCase();return s.includes(ql)||((k=='order'||k=='name')&&nk(s)==nk(ql))})}
-const opt=(v,l,c)=>`<option value="${esc(v)}"${String(c??'')==String(v)?' selected':''}>${esc(l)}</option>`;
-const sel=(id,label,opts,c)=>`<label>${label}<select data-f="${id}">${opts.map(([v,l])=>opt(v,l,c)).join('')}</select></label>`;
-const uniq=a=>[...new Set(a.filter(Boolean))].sort();
-const search=(ph,f)=>`<label class="q">Search<input type="search" data-f="q" placeholder="${ph}" value="${esc(f.q||'')}"></label>`;
+let VIS=[];
+function render(){const v=$('#view');
+ if(!D.lastSync&&syncing){v.innerHTML=`<div class="card loading">Loading the store's deposits and orders for the first time. This can take a minute.</div>`;return}
+ VIS=visible();const ids=new Set(VIS.map(g=>g.id));[...UI.sel].forEach(k=>ids.has(k)||UI.sel.delete(k));
+ const nSel=UI.sel.size,all=VIS.length&&VIS.every(g=>UI.sel.has(g.id));const dep=VIS.reduce((a,g)=>a+(g.deposit??g.net),0),unit=FALLBACK()?'days':'deposits',diff=VIS.filter(g=>g.match=='mismatch').length;
+ const keepQ=document.activeElement?.id=='q';
+ v.innerHTML=`<div class="card"><div class="bar">
+  <label class="search"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="5.5"/><path d="m13.5 13.5 3 3"/></svg><input id="q" type="search" placeholder="Order #, customer or amount" value="${esc(UI.q)}" aria-label="Search"></label>
+  <div class="dl">${nSel?`<span>${nSel} selected</span>`:''}<button id="dcsv" title="Download CSV">${ICON.csv}CSV</button><button id="dpdf" class="pri" title="Download PDF">${ICON.csv}PDF</button></div></div>
+  ${VIS.length?`<table><thead><tr><th class="ck"><input type="checkbox" id="all"${all?' checked':''} aria-label="Select all"></th><th>Deposit date</th><th class="n">Orders</th><th class="hide-s">Customers</th><th class="n">Deposit</th><th>Status</th><th></th></tr></thead><tbody>${
+   VIS.map(g=>{const o=UI.open.has(g.id);return`<tr class="p${o?' open':''}" data-k="${esc(g.id)}"><td class="ck"><input type="checkbox" data-ck="${esc(g.id)}"${UI.sel.has(g.id)?' checked':''} aria-label="Select"></td>
+    <td><span class="chev">&rsaquo;</span> <b>${esc(g.date?fmtDate(g.date):'Upcoming')}</b></td><td class="n">${g.orders}</td><td class="cs hide-s">${esc(g.custs.slice(0,3).join(', '))}${g.custs.length>3?` +${g.custs.length-3}`:''}</td>
+    <td class="n"><b>${g.deposit!=null?money(g.deposit):money(g.net)}</b></td><td>${stBadge(g)}</td>
+    <td class="n"><button class="ghost" data-c="${esc(g.id)}" title="CSV for this deposit">CSV</button><button class="ghost" data-pdf="${esc(g.id)}" title="PDF for this deposit">PDF</button></td></tr>${o?`<tr class="det"><td colspan="7">${blend(g)}</td></tr>`:''}`}).join('')}</tbody></table>
+   <div class="foot">${nf(VIS.length)} ${unit} · ${money(dep)}${diff?` · <span class="bad">${diff} with a difference</span>`:VIS.some(g=>g.match=='match')?' · all matched':''} · Click a row to see its orders and customers.</div>`
+  :`<div class="empty">No deposits in this date range.</div>`}</div>`;
+ if(keepQ){const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
 
-/* ---------- render ---------- */
-let VIEW=[],BULK=[],ROWMAP=new Map();
-const ckTd=k=>`<td class="ck"><input type="checkbox" data-ck="${esc(k)}"${UI.sel[UI.tab].has(k)?' checked':''} aria-label="Select row"></td>`;
-const ckTh=keys=>`<th class="ck"><input type="checkbox" data-ckall="1"${keys.length&&keys.every(k=>UI.sel[UI.tab].has(k))?' checked':''} aria-label="Select all"></th>`;
-const rangeText=()=>{const b=bounds();return`${b.f?fmtDate(b.f):'the start'} to ${fmtDate(b.to)}`};
-function render(keep){OIDX=null;LD.size>50000&&LD.clear();
- const v=$('#view');if(!D.lastSync&&syncing){v.innerHTML=`<div class="loading">Loading all store data for the first time. This can take a few minutes. After this, only new and changed data is loaded.<div class="prog"><i></i></div><div id="progText">${esc(progMsg)}</div></div>`;return}
- $('.range').style.visibility=UI.tab=='reports'?'hidden':'';
- if(UI.tab=='dash')return renderDash();
- if(UI.tab=='reports')return renderReports();
- const R=txRows();
- if(!keep)v.innerHTML=`${UI.drill&&UI.drill.tab==UI.tab?`<div class="drill"><button class="mini" id="back">&larr; Dashboard</button><span>Showing <b>${esc(UI.drill.label)}</b> from ${esc(rangeText())}. Change the From / To dates above to see another period.</span></div>`:''}<div class="card"><div class="filters" id="filters"></div><div class="meta"><span id="meta"></span><span><span class="selbar" id="selbar"></span><button id="bulk" hidden>Download all receipts (PDF)</button> <button id="exp" class="pri">Export CSV</button> <button id="copy">Copy</button></span></div><div class="tbl"><table id="tbl"></table></div><button class="more" id="more" hidden>Show more</button></div>`;
- ROWMAP=new Map();
- const f=UI.f[UI.tab],b=bounds();let html='',count=0,meta='';
- const fbNote=FALLBACK()?' · Shopify Payments is not active on this store, so there are no bank payouts. The order payments recorded in Shopify are shown in the Transactions tab.':'';
- if(UI.tab=='payouts'){
-  const G=payoutGroups(R);
-  if(!keep)$('#filters').innerHTML=search('Payout date, amount, customer, order...',f)+sel('status','Payout status',[['','All'],['upcoming','Upcoming (scheduled / in transit)'],...uniq(G.map(g=>g.status)).map(s=>[s,s])],f.status)+sel('match','Deposit match',[['','All'],['match','Match'],['mismatch','Mismatch'],['unv','Not verified']],f.match);
-  const isUp=g=>g.status=='scheduled'||g.status=='in_transit'||!g.date;
-  const L=G.filter(g=>(!f.status||(f.status=='upcoming'?isUp(g):g.status==f.status))&&(!f.match||g.match==f.match)&&(g.date?inB(g.date,b)||g.status=='scheduled'||g.status=='in_transit':true)&&
-   (!f.q||g.date.includes(f.q)||qMatch({deposit:g.deposit??0,net:g.net},f.q,'amount','txns')||Math.abs((g.deposit??-1)-Math.abs(num(f.q)))<0.005||g.rows.some(r=>qMatch(r,f.q,'all','txns'))));
-  count=L.length;
-  const gv=g=>(g.rows.length?g.rows:[{}]).map(r=>({'Payout date':g.date||'Upcoming','Payout status':g.status,'Bank deposit':g.deposit??'','Match':g.match,'Order':r.order||'','Order ID':r.orderId||'','Customer':r.customer||'','Customer ID':r.custId||'','Email':r.email||'','Company':r.company||'','Country':r.country||'','Card type':r.card||'','Type':r.type||'','Gross':r.gross??'','Refunded':r.refundedAmt??'','Fee':r.fee??'','Net':r.net??''}));
-  VIEW=[];L.forEach(g=>{const rows=gv(g);VIEW.push(...rows);ROWMAP.set(g.id,{rows,orders:g.rows.map(r=>r.orderId).filter(Boolean)})});
-  const tag=m=>m=='match'?'<span class="tag t-g">Match</span>':m=='mismatch'?'<span class="tag t-r" title="The transactions total does not equal the deposit. Some transactions may not be loaded yet, or there is a reserve or adjustment.">Mismatch</span>':'<span class="tag t-a">Not verified</span>';
-  const st=s=>`<span class="tag ${s=='paid'?'t-g':s=='in_transit'||s=='scheduled'?'t-b':s=='failed'||s=='canceled'?'t-r':''}">${esc(s.replace('_',' ')||'-')}</span>`;
-  html=`<thead><tr>${ckTh(L.map(g=>g.id))}<th>Payout date</th><th>Status</th><th class="n">Txns</th><th>Customers</th><th class="n">Gross</th><th class="n">Refunds</th><th class="n">Fees</th><th class="n">Net of txns</th><th class="n">Bank deposit</th><th>Match</th></tr></thead><tbody>${
-   L.slice(0,UI.limit).map(g=>{const nm=[...g.cs];const open=UI.open.has(g.id);return`<tr class="p" data-k="${esc(g.id)}">${ckTd(g.id)}<td><b>${open?'▾':'▸'} ${esc(g.date?fmtDate(g.date):'Upcoming')}</b></td><td>${st(g.status)}</td><td class="n">${g.rows.length}</td><td>${esc(nm.slice(0,3).join(', '))}${nm.length>3?` <span class="muted">+${nm.length-3}</span>`:''}</td><td class="n">${money(g.gross)}</td><td class="n">${money(g.ref)}</td><td class="n">${money(g.fee)}</td><td class="n">${money(g.net)}</td><td class="n"><b>${g.deposit==null?'-':money(g.deposit)}</b></td><td>${tag(g.match)}</td></tr>${open?`<tr class="det"><td colspan="11">${detail(g)}</td></tr>`:''}`}).join('')}${
-   count?`<tr class="tot"><td colspan="5">Total (${nf(count)} payouts)</td><td class="n">${money(L.reduce((a,g)=>a+g.gross,0))}</td><td class="n">${money(L.reduce((a,g)=>a+g.ref,0))}</td><td class="n">${money(L.reduce((a,g)=>a+g.fee,0))}</td><td class="n">${money(L.reduce((a,g)=>a+g.net,0))}</td><td class="n">${money(L.reduce((a,g)=>a+(g.deposit||0),0))}</td><td></td></tr>`:''}</tbody>`;
-  meta=`${nf(count)} payouts. Click any payout to see its customers and orders.${fbNote}`}
- else if(UI.tab=='txns'){
-  if(!keep)$('#filters').innerHTML=search('Order, name, ID, email, amount...',f)+sel('field','Search in',Object.entries(FIELDS.txns),f.field)+sel('type','Type',[['','All'],...uniq(R.map(r=>r.type)).map(s=>[s,s])],f.type)+
-   sel('card','Card type',[['','All'],...uniq(R.map(r=>r.card)).map(s=>[s,s])],f.card)+sel('pst','Payout status',[['','All'],...uniq(R.map(r=>r.pStatus)).map(s=>[s,s])],f.pst)+sel('link','Order found',[['','All'],['y','Yes'],['n','No']],f.link);
-  const L=R.filter(r=>inB(ld(r.date),b)&&qMatch(r,f.q,f.field,'txns')&&(!f.type||r.type==f.type)&&(!f.card||r.card==f.card)&&(!f.pst||r.pStatus==f.pst)&&(!f.link||(f.link=='y')==r.linked)).sort((a,b)=>b.date.localeCompare(a.date));
-  count=L.length;const s=k=>L.reduce((a,r)=>a+r[k],0);
-  const tv=r=>({'Transaction date':fmtDT(r.date),'Pay date':r.payoutDate,'Pay amount':r.deposit,'Payout status':r.pStatus,'Type':r.type,'Order':r.order,'Order ID':r.orderId,'Customer':r.customer,'Customer ID':r.custId,'Email':r.email,'Company':r.company,'Country':r.country,'Card type':r.card,'Gross':r.gross,'Refunded':r.refundedAmt,'Fee':r.fee,'Net':r.net});
-  VIEW=L.map(r=>{const row=tv(r);ROWMAP.set(r.id,{rows:[row],orders:r.orderId?[r.orderId]:[]});return row});
-  html=`<thead><tr>${ckTh(L.map(r=>r.id))}<th>Date</th><th>Type</th><th>Order</th><th>Customer</th><th>Customer ID</th><th>Company</th><th>Card</th><th>Payout</th><th class="n">Gross</th><th class="n">Refunded</th><th class="n">Fee</th><th class="n">Net</th></tr></thead><tbody>${
-   L.slice(0,UI.limit).map(r=>`<tr>${ckTd(r.id)}<td>${esc(fmtDT(r.date))}</td><td>${esc(r.type)}</td><td><b>${esc(r.order)||'-'}</b>${r.orderId?` <button class="mini" data-rv="${esc(r.orderId)}">Receipt</button>`:''}</td><td${r.linked||!r.order?'':' class="miss"'}>${esc(r.customer)||(r.order?'Order not loaded':'-')}</td><td>${esc(r.custId)}</td><td>${esc(r.company)}</td><td>${esc(cardName(r.card))}</td><td>${r.fb?'<span class="muted">Not in a payout</span>':esc(r.payoutDate?fmtDate(r.payoutDate):r.pStatus)}</td><td class="n">${money(r.gross)}</td><td class="n">${money(r.refundedAmt)}</td><td class="n">${money(r.fee)}</td><td class="n">${money(r.net)}</td></tr>`).join('')
-   }${count?`<tr class="tot"><td colspan="9">Total (${nf(count)})</td><td class="n">${money(s('gross'))}</td><td class="n">${money(s('refundedAmt'))}</td><td class="n">${money(s('fee'))}</td><td class="n">${money(s('net'))}</td></tr>`:''}</tbody>`;
-  meta=`${nf(count)} transactions${FALLBACK()?' · Shopify Payments is not active, so these are the order payments recorded in Shopify. They are not part of any bank payout.':''}`}
- else if(UI.tab=='orders'){
-  const pays=new Map();for(const r of R){if(!r.order||r.fb)continue;const k=nk(r.order);if(!pays.has(k))pays.set(k,new Set());pays.get(k).add(r.payoutDate?fmtDate(r.payoutDate):'Upcoming')}
-  const all=[...D.orders.values()];
-  if(!keep)$('#filters').innerHTML=search('Order, name, ID, email, product, amount...',f)+sel('field','Search in',Object.entries(FIELDS.orders),f.field)+sel('region','Region',[['','All regions'],...REGIONS.map(r=>[r,r])],f.region)+sel('country','Country',[['','All'],...uniq(all.map(o=>o.country)).map(s=>[s,s])],f.country)+
-   sel('fin','Payment status',[['','All'],...uniq(all.map(o=>o.fin)).map(s=>[s,s])],f.fin)+sel('ful','Fulfillment',[['','All'],...uniq(all.map(o=>o.ful)).map(s=>[s,s])],f.ful)+sel('paid','Payout',[['','All'],['paid','In a payout'],['none','Not in any payout']],f.paid)+
-   sel('ref','Refunds',[['','All'],['y','Has a refund'],['n','No refund']],f.ref)+sel('cx','Cancelled',[['','Show all'],['n','Hide cancelled'],['y','Only cancelled']],f.cx);
-  const L=all.filter(o=>inB(ld(o.created),b)&&qMatch(o,f.q,f.field,'orders')&&(!f.region||region(o)==f.region)&&(!f.country||o.country==f.country)&&(!f.fin||o.fin==f.fin)&&(!f.ful||o.ful==f.ful)&&(!f.paid||(f.paid=='paid')==pays.has(nk(o.name)))
-   &&(!f.ref||(f.ref=='y')==(o.refunded>0))&&(!f.cx||(f.cx=='y')==o.cancelled)).sort((a,b)=>b.created.localeCompare(a.created));
-  count=L.length;
-  VIEW=L.map(o=>{const row={'Order':o.name,'Order ID':o.id,'Date':fmtDT(o.created),'Customer':o.customer,'Customer ID':o.custId,'Email':o.email,'Company':o.company,'Country':o.country,'City':o.city,'Items':o.items.map(i=>`${i.q} x ${i.t}`).join('; '),'Total':o.total,'Refunded':o.refunded,'Net':o.total-o.refunded,'Payment status':o.fin,'Fulfillment':o.ful,'Card type':cardName(o.card)||o.gateway,'Payout date(s)':[...(pays.get(nk(o.name))||[])].join(' | '),'Cancelled':o.cancelled?'yes':''};ROWMAP.set(o.id,{rows:[row],orders:[o.id]});return row});
-  const tt=L.reduce((a,o)=>a+o.total,0),tr=L.reduce((a,o)=>a+o.refunded,0);
-  html=`<thead><tr>${ckTh(L.map(o=>o.id))}<th>Order</th><th>Date</th><th>Customer</th><th>Customer ID</th><th>Company</th><th>Country</th><th class="n">Items</th><th class="n">Total</th><th>Payment</th><th>Fulfillment</th><th>Payout</th><th>Receipt</th></tr></thead><tbody>${
-   L.slice(0,UI.limit).map(o=>{const ps=[...(pays.get(nk(o.name))||[])];return`<tr>${ckTd(o.id)}<td><b>${esc(o.name)}</b>${o.cancelled?' <span class="tag t-r">cancelled</span>':''}</td><td>${esc(fmtDT(o.created))}</td><td>${esc(o.customer)||'<span class="muted">Guest</span>'}</td><td>${esc(o.custId)}</td><td>${esc(o.company)}</td><td>${esc(o.country)}</td><td class="n">${o.items.reduce((a,i)=>a+i.q,0)}</td><td class="n">${money(o.total)}${o.refunded?`<div class="muted">-${money(o.refunded)} refunded</div>`:''}</td><td>${esc(o.fin)}</td><td>${esc(o.ful)}</td><td>${ps.length?esc(ps.join(', ')):'<span class="muted">Not in a payout</span>'}</td><td><button class="mini" data-rv="${esc(o.id)}">View</button> <button class="mini" data-rd="${esc(o.id)}">PDF</button></td></tr>`}).join('')}${
-   count?`<tr class="tot"><td colspan="8">Total (${nf(count)} orders) · Refunded ${money(tr)} · Net ${money(tt-tr)}</td><td class="n">${money(tt)}</td><td colspan="4"></td></tr>`:''}</tbody>`;
-  BULK=L.map(o=>o.id);
-  meta=`${nf(count)} orders`}
- else if(UI.tab=='products'){
-  const all=ordersInRange(b);
-  if(!keep)$('#filters').innerHTML=search('Product name or SKU...',f)+sel('region','Region',[['','All regions'],...REGIONS.map(r=>[r,r])],f.region)+sel('country','Country',[['','All'],...uniq(all.map(o=>o.country)).map(s=>[s,s])],f.country)+
-   sel('by','Region columns show',[['a','Sales amount'],['q','Units sold']],f.by)+sel('sort','Sort by',[['a','Highest sales'],['q','Most units'],['ord','Most orders'],['t','Name A-Z']],f.sort);
-  const os=all.filter(o=>(!f.region||region(o)==f.region)&&(!f.country||o.country==f.country));
-  const m=new Map();for(const o of os){const rg=region(o),ct=o.country||'Unknown';for(const i of o.items){let p=m.get(i.t);if(!p){p={t:i.t,p:i.p,sku:i.sku||'',q:0,a:0,ord:0,ra:{},rq:{},ca:{},oids:new Set()};m.set(i.t,p)}
-   p.q+=i.q;p.a+=i.a;p.ord++;p.oids.add(o.id);p.ra[rg]=(p.ra[rg]||0)+i.a;p.rq[rg]=(p.rq[rg]||0)+i.q;p.ca[ct]=(p.ca[ct]||0)+i.a}}
-  const tot=[...m.values()].reduce((a,p)=>a+p.a,0);const regs=REGIONS.filter(r=>[...m.values()].some(p=>p.ra[r]));
-  const ql=(f.q||'').toLowerCase().trim();
-  const L=[...m.values()].filter(p=>!ql||p.t.toLowerCase().includes(ql)||p.sku.toLowerCase().includes(ql)).sort((a,b)=>f.sort=='t'?a.t.localeCompare(b.t):b[f.sort||'a']-a[f.sort||'a']);
-  count=L.length;const byQ=f.by=='q';const topC=p=>Object.entries(p.ca).sort((a,b)=>b[1]-a[1])[0]?.[0]||'';
-  VIEW=L.map(p=>{const r={'Product':p.t,'SKU':p.sku,'Units sold':p.q,'Orders':p.ord,'Sales':p.a,'Share':(tot?p.a/tot*100:0).toFixed(1)+'%','Top country':topC(p)};regs.forEach(g=>{r[g+' sales']=p.ra[g]||0;r[g+' units']=p.rq[g]||0});ROWMAP.set(p.t,{rows:[r],orders:[...p.oids]});return r});
-  html=`<thead><tr>${ckTh(L.map(p=>p.t))}<th>Product</th><th class="n">Units</th><th class="n">Orders</th><th class="n">Sales</th><th class="n">Share</th>${regs.map(r=>`<th class="n">${esc(r)}</th>`).join('')}<th>Top country</th></tr></thead><tbody>${
-   L.map(p=>{const img=D.images[p.p];return`<tr>${ckTd(p.t)}<td><span class="nm" style="display:flex;gap:8px;align-items:center">${img?`<img class="thumb" src="${esc(img)}" alt="">`:''}<span><b>${esc(p.t)}</b>${p.sku?`<div class="muted">SKU ${esc(p.sku)}</div>`:''}</span></span></td><td class="n">${nf(p.q)}</td><td class="n">${nf(p.ord)}</td><td class="n"><b>${money(p.a)}</b></td><td class="n">${pc(tot?p.a/tot:0)}</td>${regs.map(r=>`<td class="n">${byQ?(p.rq[r]?nf(p.rq[r]):'-'):(p.ra[r]?money(p.ra[r]):'-')}</td>`).join('')}<td>${esc(topC(p))}</td></tr>`}).join('')
-   }${count?`<tr class="tot"><td colspan="2">Total (${nf(count)} products)</td><td class="n">${nf(L.reduce((a,p)=>a+p.q,0))}</td><td class="n"></td><td class="n">${money(L.reduce((a,p)=>a+p.a,0))}</td><td></td>${regs.map(r=>`<td class="n">${byQ?nf(L.reduce((a,p)=>a+(p.rq[r]||0),0)):money(L.reduce((a,p)=>a+(p.ra[r]||0),0))}</td>`).join('')}<td></td></tr>`:''}</tbody>`;
-  meta=`${nf(count)} products · ${fmtDate(b.f)||'Start'} to ${fmtDate(b.to)} · Selecting a product downloads the receipts of its orders in this date range`}
- else{
-  const C=customerRows();
-  if(!keep)$('#filters').innerHTML=search('Name, ID, email, company, country...',f)+sel('field','Search in',Object.entries(FIELDS.customers),f.field)+sel('region','Region',[['','All regions'],...REGIONS.map(r=>[r,r])],f.region)+sel('country','Country',[['','All'],...uniq(C.map(c=>c.country)).map(s=>[s,s])],f.country)+
-   sel('seg','Segment',[['','All'],['new','New (1 order)'],['returning','Returning'],['risk','At risk (no order in 90 days)']],f.seg)+sel('show','Show',[['all','All customers'],['range','Ordered in selected date range']],f.show)+sel('sort','Sort by',[['spent','Top spenders'],['orders','Most orders'],['last','Most recent'],['rSpent','Spend in selected range']],f.sort);
-  const inRange=UI.range=='all'||f.show!='range';
-  const L=C.filter(c=>(inRange||c.rOrders>0||f.seg=='risk')&&qMatch(c,f.q,f.field,'customers')&&(!f.region||region(c)==f.region)&&(!f.country||c.country==f.country)&&(!f.seg||c.seg==f.seg))
-   .sort((a,b)=>f.sort=='orders'?b.orders-a.orders:f.sort=='last'?b.last.localeCompare(a.last):f.sort=='rSpent'?b.rSpent-a.rSpent:b.spent-a.spent);
-  count=L.length;
-  VIEW=L.map(c=>{const row={'Customer':c.name,'Customer ID':c.custId,'Email':c.email,'Company':c.company,'Country':c.country,'City':c.city,'Orders (all time)':c.orders,'Total spent':c.spent,'Avg order':c.aov,'Orders in range':c.rOrders,'Spent in range':c.rSpent,'First order':c.first,'Last order':c.last,'Segment':c.seg};ROWMAP.set(c.k,{rows:[row],ck:c.k});return row});
-  const sg=s=>s=='risk'?'<span class="tag t-r">At risk</span>':s=='returning'?'<span class="tag t-g">Returning</span>':'<span class="tag t-b">New</span>';
-  html=`<thead><tr>${ckTh(L.map(c=>c.k))}<th>Customer</th><th>Customer ID</th><th>Company</th><th>Country</th><th class="n">Orders</th><th class="n">Total spent</th><th class="n">Avg order</th><th class="n">In range</th><th>Last order</th><th>Segment</th><th>Statement</th></tr></thead><tbody>${
-   L.slice(0,UI.limit).map(c=>`<tr>${ckTd(c.k)}<td><b>${esc(c.name)}</b><div class="muted">${esc(c.email)}</div></td><td>${esc(c.custId)}</td><td>${esc(c.company)}</td><td>${esc(c.country)}${c.city?`<div class="muted">${esc(c.city)}</div>`:''}</td><td class="n">${c.orders}</td><td class="n">${money(c.spent)}</td><td class="n">${money(c.aov)}</td><td class="n">${money(c.rSpent)}</td><td>${esc(fmtDate(c.last))}</td><td>${sg(c.seg)}</td><td><button class="mini" data-sv="${esc(c.k)}">View</button> <button class="mini" data-sd="${esc(c.k)}">PDF</button></td></tr>`).join('')}${
-   count?`<tr class="tot"><td colspan="5">Total (${nf(count)} customers)</td><td class="n">${nf(L.reduce((a,c)=>a+c.orders,0))}</td><td class="n">${money(L.reduce((a,c)=>a+c.spent,0))}</td><td></td><td class="n">${money(L.reduce((a,c)=>a+c.rSpent,0))}</td><td colspan="3"></td></tr>`:''}</tbody>`;
-  meta=`${nf(count)} customers${inRange?'':' (who ordered in the selected date range)'} · Selecting a customer downloads their statement and the receipts in this date range`}
- if(!count)html=`<tbody><tr><td class="empty">No results for these filters or this date range.</td></tr></tbody>`;
- $('#tbl').innerHTML=html;$('#meta').textContent=meta;$('#bulk').hidden=UI.tab!='orders'||!count;$('#more').hidden=count<=UI.limit;updSel()}
-function updSel(){const el=$('#selbar');if(!el)return;const n=[...UI.sel[UI.tab]].filter(k=>ROWMAP.has(k)).length;
- el.innerHTML=n?`<b>${nf(n)} selected</b> <button class="pri" id="selZip">Download selected (ZIP)</button> <button id="selCsv">Selected CSV</button> <button id="selClr">Clear</button>`:''}
-
-function detail(g){if(!g.rows.length)return'<div class="empty">Transactions for this payout are not loaded yet.</div>';
- return`<table><thead><tr><th>Order</th><th>Customer</th><th>Customer ID</th><th>Company</th><th>Country</th><th>Card</th><th>Type</th><th class="n">Gross</th><th class="n">Refunded</th><th class="n">Fee</th><th class="n">Net</th></tr></thead><tbody>${
- g.rows.map(r=>`<tr><td><b>${esc(r.order)||'-'}</b>${r.orderId?` <button class="mini" data-rv="${esc(r.orderId)}">Receipt</button>`:''}</td><td${r.linked||!r.order?'':' class="miss"'}>${esc(r.customer)||(r.order?'Order not loaded':'-')}</td><td>${esc(r.custId)}</td><td>${esc(r.company)}</td><td>${esc(r.country)}</td><td>${esc(r.card)}</td><td>${esc(r.type)}</td><td class="n">${money(r.gross)}</td><td class="n">${money(r.refundedAmt)}</td><td class="n">${money(r.fee)}</td><td class="n">${money(r.net)}</td></tr>`).join('')
- }<tr class="tot"><td colspan="7">Total (${g.rows.length} transactions)${g.deposit!=null?` · Bank deposit ${money(g.deposit)}`:''}</td><td class="n">${money(g.gross)}</td><td class="n">${money(g.ref)}</td><td class="n">${money(g.fee)}</td><td class="n">${money(g.net)}</td></tr></tbody></table>`}
-
-/* ---------- dashboard ---------- */
-function delta(cur,prev,invert){if(prev==null)return'';if(!prev&&!cur)return'<span class="delta flat">0%</span>';if(!prev)return'<span class="delta up">New</span>';const d=(cur-prev)/Math.abs(prev);const good=invert?d<0:d>0;
- return`<span class="delta ${Math.abs(d)<0.005?'flat':good?'up':'down'}">${d>0?'▲':d<0?'▼':''} ${Math.abs(d*100).toFixed(1)}% vs previous</span>`}
-function renderDash(){
- const b=bounds(),pb=prevBounds();const os=ordersInRange(b),ps=pb?ordersInRange(pb):null;
- const S=stats(os),P=ps?stats(ps):null,F=fees(b),PF=pb?fees(pb):null;
- const first=firstOrderMap();let nw=0,rt=0;const cnt=new Map();for(const o of os){const k=ckey(o);cnt.set(k,(cnt.get(k)||0)+1)}for(const[k,c]of cnt){(first.get(k)<(b.f||'0000')||c>1)?rt++:nw++}
- const G=payoutGroups(txRows());const pin=G.filter(g=>g.date&&inB(g.date,b));const deposited=pin.reduce((a,g)=>a+(g.deposit||0),0);
- const upcoming=G.filter(g=>g.status=='scheduled'||g.status=='in_transit'||(!g.date&&g.rows.length));const upAmt=upcoming.reduce((a,g)=>a+(g.deposit??g.net),0);
- const mism=pin.filter(g=>g.match=='mismatch').length;
- const kp=[
-  ['sales','Total sales',mk(S.sales),delta(S.sales,P?.sales)],
-  ['orders','Orders',nf(S.orders),delta(S.orders,P?.orders)],
-  ['cust','Customers',nf(S.cust),delta(S.cust,P?.cust)],
-  ['aov','Avg order value',money(S.aov),delta(S.aov,P?.aov)],
-  ['ref','Refunds',mk(S.ref),delta(S.ref,P?.ref,true)],
-  ['fees','Shopify fees',mk(F.fee),F.gross?`<span class="delta flat">${pc(F.fee/F.gross)} of card sales</span>`:'<span class="delta flat">Shopify Payments only</span>'],
-  ['dep','Deposited to bank',mk(deposited),`<span class="delta flat">${pin.length} payouts${mism?`, <span class="down">${mism} mismatch</span>`:''}</span>`],
-  ['up','Upcoming payout',mk(upAmt),`<span class="delta flat">${upcoming.length?'Scheduled / in transit':'Nothing pending'}</span>`]];
- const tp=topProducts(os,5),tpMax=tp[0]?.a||1;
- const cm=new Map();for(const o of os){const k=o.country||'Unknown';let c=cm.get(k);if(!c){c={k,rev:0,ord:0,cs:new Set()};cm.set(k,c)}c.rev+=o.total;c.ord++;c.cs.add(ckey(o))}
- const countries=[...cm.values()].sort((a,b)=>b.rev-a.rev);const cMax=countries[0]?.rev||1;
- const rm=new Map();for(const o of os){const k=region(o);let r=rm.get(k);if(!r){r={k,rev:0,ord:0,cs:new Set(),pr:new Map()};rm.set(k,r)}r.rev+=o.total;r.ord++;r.cs.add(ckey(o));for(const i of o.items)r.pr.set(i.t,(r.pr.get(i.t)||0)+i.a)}
- const regionsL=[...rm.values()].sort((a,b)=>b.rev-a.rev);regionsL.forEach(r=>r.best=[...r.pr.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||'');const rMax=regionsL[0]?.rev||1;
- const cust=new Map();for(const o of os){const k=ckey(o);let c=cust.get(k);if(!c){c={n:o.customer||'Guest',co:o.company,ct:o.country,o:0,s:0};cust.set(k,c)}c.o++;c.s+=o.total}
- const topC=[...cust.values()].sort((a,b)=>b.s-a.s).slice(0,6);
- const heat=Array.from({length:7},()=>Array(24).fill(0));let hMax=0;for(const o of os){const d=new Date(o.created);const v=++heat[d.getDay()][d.getHours()];if(v>hMax)hMax=v}
- const dowRev=Array(7).fill(0);for(const o of os)dowRev[new Date(o.created).getDay()]+=o.total;const bestDow=dowRev.indexOf(Math.max(...dowRev));
- const pay=new Map();for(const o of os){const k=o.card||o.gateway||'Other';pay.set(k,(pay.get(k)||0)+o.total)}const payL=[...pay.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5);
- const COLORS=['#005bd3','#0a8f81','#e3a008','#8051ff','#c70a24'];
- const unf=os.filter(o=>o.ful&&o.ful!='fulfilled'&&o.ful!='restocked').length;const pend=os.filter(o=>/pending|authorized|partially paid/.test(o.fin)).length;
- const C=customerRows();const risk=C.filter(c=>c.seg=='risk');const riskVal=risk.reduce((a,c)=>a+c.spent,0);
- const ins=[];
- if(P&&P.sales)ins.push(`Sales <b>${S.sales>=P.sales?'up':'down'} ${Math.abs((S.sales-P.sales)/P.sales*100).toFixed(1)}%</b> compared to the previous ${pb.len} days.`);
- if(tp[0])ins.push(`Best seller is <b>${esc(tp[0].t)}</b> with ${mk(tp[0].a)} from ${nf(tp[0].q)} units.`);
- if(countries[0]&&S.sales)ins.push(`<b>${esc(countries[0].k)}</b> brings ${pc(countries[0].rev/S.sales)} of sales (${nf(countries[0].cs.size)} customers).`);
- if(os.length>=7)ins.push(`<b>${DOW[bestDow]}</b> is the strongest day of the week for sales.`);
- if(S.cust)ins.push(`<b>${pc(rt/S.cust)}</b> of customers in this period are returning buyers.`);
- if(topC[0]&&S.sales)ins.push(`Top customer <b>${esc(topC[0].n)}</b> spent ${mk(topC[0].s)} (${pc(topC[0].s/S.sales)} of sales).`);
- if(risk.length)ins.push(`<b>${nf(risk.length)} repeat customers</b> (worth ${mk(riskVal)} lifetime) have not ordered in 90+ days. See Customers tab, segment "At risk".`);
- if(unf)ins.push(`<b>${nf(unf)} orders</b> in this period are not fully fulfilled yet.`);
- if(pend)ins.push(`<b>${nf(pend)} orders</b> still have pending or partial payment.`);
- if(mism)ins.push(`<b>${mism} payouts</b> do not match their transactions. Open the Payouts tab to check them.`);
- if(S.sales&&S.ref/S.sales>0.05)ins.push(`Refund rate is <b>${pc(S.ref/S.sales)}</b>, which is on the high side.`);
- const ser=series(os,b);
- $('#view').innerHTML=`
- <div class="grid kpis">${kp.map(([k,l,v,d])=>`<div class="card kpi" data-kpi="${k}" role="button" tabindex="0" title="Click to see the details"><div class="l">${l}<i>&rsaquo;</i></div><div class="v">${v}</div>${d||''}</div>`).join('')}</div>
- <div class="grid two" style="margin-top:14px">
-  <div class="card flex"><div class="chead"><h2>${UI.metric=='revenue'?'Sales':UI.metric=='orders'?'Orders':'Customers who purchased'} by ${ser.g}</h2>
-   <select id="metric" aria-label="Chart metric">${opt('revenue','Sales',UI.metric)}${opt('orders','Orders',UI.metric)}${opt('customers','Customers per '+ser.g,UI.metric)}</select></div>
-   <div class="fig" id="trend"><svg></svg><div class="tip"></div></div></div>
-  <div class="card"><h2>Smart insights</h2>${ins.length?`<ul class="insights">${ins.slice(0,8).map(i=>`<li>${i}</li>`).join('')}</ul>`:'<p class="muted">No orders in this date range yet.</p>'}</div>
- </div>
- <div class="grid half" style="margin-top:14px">
-  <div class="card"><h2>Top 5 best selling products</h2>${tp.length?`<div class="rows">${tp.map((p,i)=>{const img=D.images[p.p];return`<div class="row"><span class="nm">${img?`<img class="thumb" src="${esc(img)}" alt="">`:`<span class="rank">${i+1}</span>`}<span>${esc(p.t)}<br><small>${nf(p.q)} sold · ${nf(p.orders)} orders</small></span></span><span class="val">${mk(p.a)}</span><span class="track"><i style="width:${(p.a/tpMax*100).toFixed(1)}%"></i></span></div>`}).join('')}</div>`:'<p class="muted">No sales yet.</p>'}</div>
-  <div class="card"><h2>Sales by zone</h2>${regionsL.length?`<div class="rows">${regionsL.map(r=>`<div class="row"><span class="nm"><span>${esc(r.k)}<br><small>${nf(r.cs.size)} customers · ${nf(r.ord)} orders${r.best?` · best: ${esc(r.best)}`:''}</small></span></span><span class="val">${mk(r.rev)} <small>${pc(r.rev/(S.sales||1))}</small></span><span class="track"><i style="width:${(r.rev/rMax*100).toFixed(1)}%;background:#8051ff"></i></span></div>`).join('')}</div><p class="muted" style="margin:10px 0 0">Product-wise zone sales: Products tab.</p>`:'<p class="muted">No data.</p>'}</div>
- </div>
- <div class="grid half" style="margin-top:14px">
-  <div class="card"><h2>Customers and sales by country</h2>${countries.length?`<div class="rows">${countries.map(c=>`<div class="row"><span class="nm"><span>${esc(c.k)}<br><small>${nf(c.cs.size)} customers · ${nf(c.ord)} orders</small></span></span><span class="val">${mk(c.rev)} <small>${pc(c.rev/(S.sales||1))}</small></span><span class="track"><i style="width:${(c.rev/cMax*100).toFixed(1)}%;background:var(--teal)"></i></span></div>`).join('')}</div>`:'<p class="muted">No data.</p>'}</div>
-  <div class="card"><h2>Top customers</h2>${topC.length?`<div class="rows">${topC.map((c,i)=>`<div class="row"><span class="nm"><span class="rank">${i+1}</span><span>${esc(c.n)}<br><small>${esc([c.co,c.ct].filter(Boolean).join(' · '))||'&nbsp;'}</small></span></span><span class="val">${mk(c.s)} <small>${c.o} ${c.o==1?'order':'orders'}</small></span></div>`).join('')}</div>`:'<p class="muted">No data.</p>'}</div>
- </div>
- <div class="grid two" style="margin-top:14px">
- <div class="card"><h2>When customers buy (day and hour)</h2>
-  <div class="heat"><span></span>${Array.from({length:24},(_,h)=>`<span style="text-align:center">${h%3?'':h}</span>`).join('')}
-  ${heat.map((r,d)=>`<span>${DOW[d]}</span>${r.map((v,h)=>`<i style="opacity:${v?(0.12+0.88*v/hMax).toFixed(2):0.05}" title="${DOW[d]} ${h}:00 · ${v} orders"></i>`).join('')}`).join('')}</div>
-  <p class="muted" style="margin:10px 0 0">Darker = more orders. Times are in your browser's time zone.</p></div>
-  <div class="card"><h2>New vs returning customers</h2>
-   <div class="split"><i style="width:${S.cust?nw/S.cust*100:0}%;background:var(--blue)"></i><i style="width:${S.cust?rt/S.cust*100:0}%;background:var(--teal)"></i></div>
-   <div class="legend"><span style="--c:var(--blue)">New ${nf(nw)}</span><span style="--c:var(--teal)">Returning ${nf(rt)}</span><span style="--c:var(--red)">At risk ${nf(risk.length)}</span></div>
-   <h2 style="margin-top:18px">Payment methods</h2>
-   <div class="split">${payL.map(([k,v],i)=>`<i style="width:${S.sales?v/S.sales*100:0}%;background:${COLORS[i]}" title="${esc(k)}"></i>`).join('')}</div>
-   <div class="legend">${payL.map(([k,v],i)=>`<span style="--c:${COLORS[i]}">${esc(k)} ${pc(v/(S.sales||1))}</span>`).join('')}</div></div>
- </div>`;
- drawTrend(ser.pts);
- $('#metric').onchange=e=>{UI.metric=e.target.value;renderDash()}}
-
-let trendRO;
-function drawTrend(pts){const box=$('#trend');if(!box)return;const s=box.querySelector('svg'),tip=box.querySelector('.tip');
- const draw=()=>{const W=box.clientWidth,H=box.clientHeight;if(!W)return;const m=UI.metric;const vals=pts.map(p=>p[m]);const max=Math.max(1,...vals);
-  const L=W<520?44:64,Rr=8,T=10,B=26,iw=W-L-Rr,ih=H-T-B;const n=pts.length||1;const bw=iw/n;
-  const nice=v=>{const p=10**Math.floor(Math.log10(v));return Math.ceil(v/p)*p};const top=nice(max);
-  const fy=v=>T+ih-(v/top)*ih;const lab=v=>m=='revenue'?(v>=1000?money(v/1000,v>=10000?0:1).replace(/(\.0)?$/,'')+'k':money(v,0)):nf(v);
-  let g='';for(let i=0;i<=4;i++){const v=top*i/4,y=fy(v);g+=`<line x1="${L}" x2="${W-Rr}" y1="${y}" y2="${y}" stroke="#e3e3e3"/><text x="${L-6}" y="${y+4}" text-anchor="end" font-size="11" fill="#616161">${esc(lab(v))}</text>`}
-  const every=Math.ceil(n/(W<520?4:8));
-  pts.forEach((p,i)=>{const x=L+i*bw,h=ih-(fy(p[m])-T);g+=`<rect x="${x+bw*0.15}" y="${fy(p[m])}" width="${Math.max(1,bw*0.7)}" height="${Math.max(0,h)}" rx="${Math.min(3,bw*0.2)}" fill="#005bd3" data-i="${i}"/>`;
-   if(i%every==0)g+=`<text x="${x+bw/2}" y="${H-8}" text-anchor="middle" font-size="11" fill="#616161">${esc(shortLabel(p.k))}</text>`});
-  const avg=vals.reduce((a,v)=>a+v,0)/n;if(n>1)g+=`<line x1="${L}" x2="${W-Rr}" y1="${fy(avg)}" y2="${fy(avg)}" stroke="#0a8f81" stroke-dasharray="4 4"/><text x="${W-Rr}" y="${fy(avg)-5}" text-anchor="end" font-size="11" fill="#0a8f81">avg ${esc(lab(avg))}</text>`;
-  s.innerHTML=g;
-  s.onmousemove=e=>{const r=s.getBoundingClientRect();const i=Math.floor((e.clientX-r.left-L)/bw);const p=pts[i];if(!p){tip.style.opacity=0;return}
-   tip.innerHTML=`<b>${esc(longLabel(p.k))}</b><br>${money(p.revenue)} · ${nf(p.orders)} orders · ${nf(p.customers)} customers`;tip.style.left=Math.min(W-90,Math.max(90,L+i*bw+bw/2))+'px';tip.style.top=fy(p[m])+'px';tip.style.opacity=1};
-  s.onmouseleave=()=>tip.style.opacity=0};
- trendRO?.disconnect();trendRO=new ResizeObserver(draw);trendRO.observe(box)}
-const shortLabel=k=>k.length==7?new Date(k+'-15').toLocaleDateString(undefined,{month:'short',year:'2-digit'}):new Date(k+'T12:00').toLocaleDateString(undefined,{day:'numeric',month:'short'});
-const longLabel=k=>k.length==7?new Date(k+'-15').toLocaleDateString(undefined,{month:'long',year:'numeric'}):fmtDate(k);
-
-/* ---------- export ---------- */
-function csvOf(rows,cols){if(!rows.length)return'';const h=cols||Object.keys(rows[0]);const q=v=>{v=v??'';v=typeof v=='number'?v.toFixed(2):String(v);return/[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
- return[h.join(','),...rows.map(r=>h.map(k=>q(r[k])).join(','))].join('\n')}
-const csv=()=>csvOf(VIEW);
+/* ---------- downloads: everything in one file ---------- */
+const pick=()=>UI.sel.size?VIS.filter(g=>UI.sel.has(g.id)):VIS;
 function dlBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
-const csvBlob=c=>new Blob(['﻿'+c],{type:'text/csv'});
-function exportCSV(){const c=csv();if(!c)return toast('Nothing to export');
- try{dlBlob(csvBlob(c),`${UI.tab}-${bounds().f||'all'}-to-${bounds().to}.csv`);toast('Downloading CSV')}
- catch(e){copyTable()}}
-async function copyTable(){const c=csv().split('\n').map(l=>l.replace(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/g,'\t')).join('\n');try{await navigator.clipboard.writeText(c);toast('Copied. Paste it into Excel.')}catch(e){toast('Could not copy')}}
-
-/* ZIP (no compression, no library) so many files download in one go */
-const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
-const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRCT[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
-function makeZip(files){const te=new TextEncoder(),parts=[],cen=[];let off=0,cs=0;const n=new Date();
- const tm=(n.getHours()<<11)|(n.getMinutes()<<5)|(n.getSeconds()>>1),dt=((n.getFullYear()-1980)<<9)|((n.getMonth()+1)<<5)|n.getDate();
- for(const[name,data]of files){const nb=te.encode(name),c=crc32(data),sz=data.length;
-  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(10,tm,true);h.setUint16(12,dt,true);h.setUint32(14,c,true);h.setUint32(18,sz,true);h.setUint32(22,sz,true);h.setUint16(26,nb.length,true);
-  parts.push(h.buffer,nb,data);
-  const e=new DataView(new ArrayBuffer(46));e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x0800,true);e.setUint16(12,tm,true);e.setUint16(14,dt,true);e.setUint32(16,c,true);e.setUint32(20,sz,true);e.setUint32(24,sz,true);e.setUint16(28,nb.length,true);e.setUint32(42,off,true);
-  cen.push(e.buffer,nb);cs+=46+nb.length;off+=30+nb.length+sz}
- const z=new DataView(new ArrayBuffer(22));z.setUint32(0,0x06054b50,true);z.setUint16(8,files.length,true);z.setUint16(10,files.length,true);z.setUint32(12,cs,true);z.setUint32(16,off,true);
- return new Blob([...parts,...cen,z.buffer],{type:'application/zip'})}
-const fname=s=>String(s||'').replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,110)||'file';
-const te8=s=>new TextEncoder().encode(s);
-/* Builds one ZIP: a receipt PDF per order named "Customer - #Order.pdf", optional statements, and a CSV summary */
-async function zipOrders({ids=[],stmts=[],csvName='',csvText='',zipName}){
- const ordersL=[...new Set(ids)].map(id=>D.orders.get(id)).filter(Boolean).sort((a,b)=>a.created.localeCompare(b.created));
- if(ordersL.length>1000){toast('Maximum 1000 receipts at a time. Using the first 1000.');ordersL.length=1000}
- if(!ordersL.length&&!stmts.length&&!csvText)return toast('Nothing to download');
- const files=[],used=new Set();const uniqName=n=>{let x=n,i=2;while(used.has(x.toLowerCase()))x=n.replace(/(\.\w+)$/,` (${i++})$1`);used.add(x.toLowerCase());return x};
- try{
-  if(csvText)files.push([uniqName(csvName),te8('﻿'+csvText)]);
-  if(ordersL.length||stmts.length){toast('Creating PDFs...');const J=await PDF();
-   for(let i=0;i<ordersL.length;i++){const o=ordersL[i];const doc=new J({unit:'pt',format:'a4'});pdfReceipt(doc,o);
-    files.push([uniqName(fname(`${o.customer||'Guest'} - ${o.name}`)+'.pdf'),new Uint8Array(doc.output('arraybuffer'))]);
-    if(i%10==9){progress(`PDF ${i+1} of ${ordersL.length}`);await sleep(0)}}
-   for(const k of stmts){const doc=new J({unit:'pt',format:'a4'});const nm=pdfStatement(doc,k);if(nm)files.push([uniqName(fname(`${nm} - statement`)+'.pdf'),new Uint8Array(doc.output('arraybuffer'))])}}
-  dlBlob(makeZip(files),zipName);progMsg='';setStatus();toast(`Downloading ZIP (${files.length} files)`)}
- catch(e){progMsg='';setStatus();toast(e.message||String(e))}}
-function selKeys(){return[...UI.sel[UI.tab]].filter(k=>ROWMAP.has(k))}
-async function dlSelected(withPdf){const keys=selKeys();if(!keys.length)return toast('Nothing selected');const b=bounds();
- const rows=[],ids=[],stmts=[];
- for(const k of keys){const r=ROWMAP.get(k);rows.push(...r.rows);if(r.ck){stmts.push(r.ck);custOrders(r.ck).forEach(o=>{if(live(o)&&inB(ld(o.created),b))ids.push(o.id)})}else ids.push(...r.orders)}
- const base=`${UI.tab}-selected-${b.f||'all'}-to-${b.to}`;
- if(!withPdf){dlBlob(csvBlob(csvOf(rows)),base+'.csv');return toast('Downloading CSV')}
- await zipOrders({ids,stmts,csvName:base+'.csv',csvText:csvOf(rows),zipName:base+'.zip'})}
-
-/* ---------- reports (bulk CSV by date) ---------- */
-const T_COLS=[['Pay date',r=>r.payoutDate],['Pay amount',r=>r.deposit],['Order name',r=>r.order],['Credit card type',r=>cardName(r.card)],['Customer name',r=>r.customer],['Company name',r=>r.company],
- ['Gross payments',r=>r.gross],['Refunded payments',r=>r.refundedAmt],['Net payments',r=>r.net],['Transaction date',r=>fmtDT(r.date)],['Payout status',r=>r.pStatus],['Transaction type',r=>r.type],['Fee',r=>r.fee],
- ['Order ID',r=>r.orderId],['Customer ID',r=>r.custId],['Email',r=>r.email],['Country',r=>r.country]];
-const O_COLS=[['Order name',o=>o.name],['Order ID',o=>o.id],['Order date',o=>fmtDT(o.created)],['Pay date(s)',o=>o._pay],['Credit card type',o=>cardName(o.card)||o.gateway],['Customer name',o=>o.customer],['Customer ID',o=>o.custId],
- ['Email',o=>o.email],['Company name',o=>o.company],['Country',o=>o.country],['City',o=>o.city],['Items',o=>o.items.map(i=>`${i.q} x ${i.t}`).join('; ')],['Payment status',o=>o.fin],['Fulfillment',o=>o.ful],
- ['Gross payments',o=>o.total],['Refunded payments',o=>o.refunded],['Net payments',o=>o.total-o.refunded],['Cancelled',o=>o.cancelled?'yes':'']];
-function repInit(){if(UI.rep)return;const b=bounds();UI.rep={t:{from:b.f||'',to:b.to,by:FALLBACK()?'txn':'payout',cols:new Set(T_COLS.slice(0,9).map(c=>c[0]))},o:{from:b.f||'',to:b.to,cols:new Set(O_COLS.map(c=>c[0]))}}}
-const inR=(d,s)=>!!d&&(!s.from||d>=s.from)&&(!s.to||d<=s.to);
-function repTx(){const s=UI.rep.t;return txRows().filter(r=>inR(s.by=='payout'?r.payoutDate:ld(r.date),s)).sort((a,b)=>(a.payoutDate||'').localeCompare(b.payoutDate||'')||a.date.localeCompare(b.date))}
-function repOrd(){const s=UI.rep.o;const pays=new Map();for(const r of txRows()){if(!r.order||r.fb||!r.payoutDate)continue;const k=nk(r.order);if(!pays.has(k))pays.set(k,new Set());pays.get(k).add(r.payoutDate)}
- return[...D.orders.values()].filter(o=>inR(ld(o.created),s)).sort((a,b)=>a.created.localeCompare(b.created)).map(o=>({...o,_pay:[...(pays.get(nk(o.name))||[])].join(' | ')}))}
-const repRows=(g,L)=>{const C=(g=='t'?T_COLS:O_COLS).filter(c=>UI.rep[g].cols.has(c[0]));return{cols:C.map(c=>c[0]),rows:L.map(x=>Object.fromEntries(C.map(([n,fn])=>[n,fn(x)])))}};
-function renderReports(){repInit();const t=UI.rep.t,o=UI.rep.o;const nT=repTx().length,nO=repOrd().length;
- const cols=(g,C)=>`<div class="cols">${C.map(([n])=>`<label><input type="checkbox" data-rc="${g}" value="${esc(n)}"${UI.rep[g].cols.has(n)?' checked':''}>${esc(n)}</label>`).join('')}</div>`;
- const dates=(g,s)=>`<label>From<input type="date" data-rp="${g}.from" value="${esc(s.from)}"></label><label>To<input type="date" data-rp="${g}.to" value="${esc(s.to)}"></label>`;
- $('#view').innerHTML=`<div class="grid half">
- <div class="card rep"><h2>Payout transactions CSV</h2><p class="muted">One row per payment, with the bank payout it was paid in.${FALLBACK()?' Shopify Payments is not active on this store, so there are no pay dates. Use "Transaction date".':''}</p>
-  <div class="filters">${dates('t',t)}<label>Dates are<select data-rp="t.by">${opt('payout','Pay date (bank payout)',t.by)}${opt('txn','Transaction date',t.by)}</select></label></div>
-  <div class="meta"><span>Columns</span><span><button class="mini" data-ra="t.all">Select all</button> <button class="mini" data-ra="t.none">Clear</button></span></div>${cols('t',T_COLS)}
-  <div class="meta"><span><b>${nf(nT)}</b> rows in this date range</span><button class="pri" data-ra="t.csv">Download CSV</button></div></div>
- <div class="card rep"><h2>Orders CSV</h2><p class="muted">One row per order created in the date range, with gross, refunded and net payments.</p>
-  <div class="filters">${dates('o',o)}</div>
-  <div class="meta"><span>Columns</span><span><button class="mini" data-ra="o.all">Select all</button> <button class="mini" data-ra="o.none">Clear</button></span></div>${cols('o',O_COLS)}
-  <div class="meta"><span><b>${nf(nO)}</b> orders in this date range</span><span><button data-ra="o.zip">Receipts + CSV (ZIP)</button> <button class="pri" data-ra="o.csv">Download CSV</button></span></div></div></div>`}
-function repAction(a){const[g,act]=a.split('.');const s=UI.rep[g],C=g=='t'?T_COLS:O_COLS;
- if(act=='all'){C.forEach(c=>s.cols.add(c[0]));return renderReports()}
- if(act=='none'){s.cols.clear();return renderReports()}
- if(!s.cols.size)return toast('Select at least one column');
- const L=g=='t'?repTx():repOrd();if(!L.length)return toast('No data in this date range');
- const{cols,rows}=repRows(g,L);const nm=`${g=='t'?'payout-transactions':'orders'}-${s.from||'all'}-to-${s.to||'today'}`;
- if(act=='csv'){dlBlob(csvBlob(csvOf(rows,cols)),nm+'.csv');return toast('Downloading CSV')}
- if(act=='zip')zipOrders({ids:L.map(x=>x.id),csvName:nm+'.csv',csvText:csvOf(rows,cols),zipName:nm+'.zip'})}
-
-/* ---------- dashboard drill-down ---------- */
-const DRILL={sales:['orders','Total sales',{cx:'n'}],orders:['orders','Orders',{cx:'n'}],aov:['orders','Orders behind the average order value',{cx:'n'}],cust:['customers','Customers who ordered',{show:'range',sort:'rSpent'}],
- ref:['orders','Refunded orders',{cx:'n',ref:'y'}],fees:['txns','Shopify fees (payment transactions)',{}],dep:['payouts','Payouts deposited to the bank',{status:'paid'}],up:['payouts','Upcoming payouts',{status:'upcoming'}]};
-function setTab(t){UI.tab=t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t==t))}
-function drill(k){const d=DRILL[k];if(!d)return;const[tab,label,preset]=d;UI.f[tab]={...FDEF[tab](),...preset};UI.drill={tab,label};UI.limit=Infinity;setTab(tab);render();window.scrollTo(0,0)}
-
-/* ---------- receipts and statements ---------- */
-const addrLines=a=>a?[a.name,a.company,a.a1,a.a2,[a.city,a.prov,a.zip].filter(Boolean).join(', '),a.country,a.phone].filter(Boolean):[];
-const cardName=c=>String(c||'').replace(/_/g,' ').replace(/\b\w/g,m=>m.toUpperCase());
-const payLabel=o=>o.card?`Paid by ${cardName(o.card)}`:o.gateway?`Paid via ${o.gateway}`:'';
-function totLines(o,f=money){const L=[];const sub=o.sub||0,disc=o.disc||0,ship=o.ship||0,tax=o.tax||0;
- L.push(['Items',f(sub+disc)]);if(disc)L.push(['Discount','-'+f(disc)]);if(ship)L.push(['Shipping',f(ship)]);
- if(tax){const incl=Math.abs(sub+ship+tax-o.total)>0.01&&Math.abs(sub+ship-o.total)<0.01;L.push([incl?'Tax (included)':'Tax',f(tax)])}
- L.push(['Total',f(o.total),'g']);if(o.refunded){L.push(['Refunded','-'+f(o.refunded)]);L.push(['Net paid',f(o.total-o.refunded)])}return L}
-function shopBlock(){const S=D.shopInfo||{};return{name:S.name||D.shopName||'Store',lines:[...addrLines(S.addr),S.email].filter(Boolean)}}
-function receiptHTML(o){const sb=shopBlock(),bill=addrLines(o.bill),shp=addrLines(o.shipTo);
- return`<div class="rc"><div class="rc-h"><div><h3>${esc(sb.name)}</h3><div class="sm">${sb.lines.map(esc).join('<br>')}</div></div>
- <div><div class="t">Receipt</div><div class="sm" style="text-align:right">Order <b>${esc(o.name)}</b><br>${esc(fmtDT(o.created))}<br>Payment status: ${esc(o.fin||'-')}<br>${esc(payLabel(o))}</div></div></div>
- <div class="rc-cols"><div><h4>Bill to</h4><div class="sm">${(bill.length?bill:[o.customer||'Guest']).map(esc).join('<br>')}${o.email?'<br>'+esc(o.email):''}${o.custId?'<br>Customer ID: '+esc(o.custId):''}</div></div>${shp.length?`<div><h4>Ship to</h4><div class="sm">${shp.map(esc).join('<br>')}</div></div>`:''}</div>
- <table><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Total</th></tr></thead><tbody>${o.items.map(i=>`<tr><td>${esc(i.t)}${i.v||i.sku?`<div class="sm">${esc([i.v,i.sku&&'SKU '+i.sku].filter(Boolean).join(' · '))}</div>`:''}</td><td class="n">${i.q}</td><td class="n">${money(i.q?i.a/i.q:0)}</td><td class="n">${money(i.a)}</td></tr>`).join('')}</tbody></table>
- <div class="rc-tot">${totLines(o).map(([l,v,c])=>`<div class="${c||''}"><span>${l}</span><span>${v}</span></div>`).join('')}</div>
- <div class="rc-f">Thank you for your order.${o.cancelled?' This order was cancelled.':''}</div></div>`}
-const custOrders=k=>[...D.orders.values()].filter(o=>ckey(o)==k).sort((a,b)=>a.created.localeCompare(b.created));
-function stmtTotals(os){const L=os.filter(live);return{orders:L.length,total:L.reduce((a,o)=>a+o.total,0),ref:L.reduce((a,o)=>a+o.refunded,0)}}
-function statementHTML(k){const os=custOrders(k);if(!os.length)return'<div class="empty">No orders.</div>';const last=os[os.length-1],sb=shopBlock(),T=stmtTotals(os);const bill=addrLines(last.bill);
- return`<div class="rc"><div class="rc-h"><div><h3>${esc(sb.name)}</h3><div class="sm">${sb.lines.map(esc).join('<br>')}</div></div>
- <div><div class="t">Customer statement</div><div class="sm" style="text-align:right">${esc(fmtDate(os[0].created))} to ${esc(fmtDate(last.created))}<br>Generated ${esc(fmtDT(new Date().toISOString()))}</div></div></div>
- <div class="rc-cols"><div><h4>Customer</h4><div class="sm">${(bill.length?bill:[last.customer||'Guest']).map(esc).join('<br>')}${last.email?'<br>'+esc(last.email):''}${last.custId?'<br>Customer ID: '+esc(last.custId):''}</div></div></div>
- <table><thead><tr><th>Date</th><th>Order</th><th>Status</th><th class="n">Total</th><th class="n">Refunded</th><th class="n">Net</th></tr></thead><tbody>${os.map(o=>`<tr><td>${esc(fmtDate(o.created))}</td><td><b>${esc(o.name)}</b></td><td>${esc(o.cancelled?'cancelled':o.fin)}</td><td class="n">${money(o.total)}</td><td class="n">${money(o.refunded)}</td><td class="n">${money(o.total-o.refunded)}</td></tr>`).join('')}</tbody></table>
- <div class="rc-tot"><div><span>Orders</span><span>${T.orders}</span></div><div><span>Total purchased</span><span>${money(T.total)}</span></div><div><span>Refunded</span><span>-${money(T.ref)}</span></div><div class="g"><span>Net</span><span>${money(T.total-T.ref)}</span></div></div>
- <div class="rc-f">Cancelled orders are listed but not counted in totals.</div></div>`}
-let MOD=null;
-function openModal(type,id){if(type=='r'){const o=D.orders.get(id);if(!o)return toast('Order not found');$('#mBody').innerHTML=receiptHTML(o)}else $('#mBody').innerHTML=statementHTML(id);
- MOD={type,id};$('#modal').classList.add('on');$('#modal').scrollTop=0;$('#mClose').focus()}
-function closeModal(){$('#modal').classList.remove('on');MOD=null}
-$('#mClose').onclick=closeModal;$('#modal').onclick=e=>{if(e.target.id=='modal')closeModal()};
-document.addEventListener('keydown',e=>{if(e.key=='Escape'&&MOD)closeModal()});
-$('#mPrint').onclick=()=>{try{window.print()}catch(e){toast('Print is blocked here. Please use Download PDF.')}};
-$('#mPdf').onclick=()=>{if(!MOD)return;MOD.type=='r'?dlReceipts([MOD.id]):dlStatement(MOD.id)};
-/* PDF (jsPDF, loaded from the vendor folder) */
+const fname=G=>G.length==1?`deposit-${G[0].date||'upcoming'}`:(()=>{const b=bounds();return`deposits-${b.f||'all'}-to-${b.to}`})();
+const COLS=['Deposit date','Deposit status','Bank deposit','Order #','Customer name','Customer ID','Company name','Email','Credit card type','Transaction','Transaction date','Gross payment','Refunded payment','Charge','Processing fee','Net payment','Order ID'];
+function csvRows(G){return G.flatMap(g=>g.rows.map(r=>[g.date,PST[g.status]||g.status,g.deposit??'',r.order,r.customer||r.label,r.custId,r.company,r.email,r.card,r.label||'Charge',fmtDT(r.date),r.gross,r.refunded,r.amount,-r.fee,r.net,r.orderId]))}
+function dlCSV(G){if(!G.length)return toast('Nothing to download');const q=v=>{v=v??'';v=typeof v=='number'?v.toFixed(2):String(v);return/[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
+ const c=[COLS,...csvRows(G)].map(r=>r.map(q).join(',')).join('\n');dlBlob(new Blob(['﻿'+c],{type:'text/csv'}),fname(G)+'.csv');toast('Downloading CSV')}
 const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load the PDF library. Check that the vendor folder is uploaded.'));document.head.appendChild(s)});
 async function PDF(){if(!window.jspdf)await loadScript('vendor/jspdf.umd.min.js');if(!window.jspdf.jsPDF.API.autoTable)await loadScript('vendor/jspdf.plugin.autotable.min.js');return window.jspdf.jsPDF}
 const pt=v=>String(v??'').replace(/[  ]/g,' ').replace(/[^\x00-\xff]/g,'?');
 const pm=n=>{const s=money(n).replace(/[  ]/g,' ');return/[^\x00-\xff]/.test(s)?`${CUR} ${(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}`:s};
-function pdfHead(doc,title,right){const sb=shopBlock();doc.setTextColor(20);doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(pt(sb.name),40,56);
- doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(90);let y=72;sb.lines.forEach(l=>{doc.text(pt(l),40,y);y+=12});
- doc.setTextColor(20);doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(title,555,56,{align:'right'});doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(90);
- let y2=72;right.filter(Boolean).forEach(l=>{doc.text(pt(l),555,y2,{align:'right'});y2+=12});const yy=Math.max(y,y2)+4;doc.setDrawColor(30);doc.setLineWidth(1.2);doc.line(40,yy,555,yy);doc.setTextColor(20);return yy+22}
-function pdfBlocks(doc,y,blocks){let end=y;blocks.forEach(([label,lines],i)=>{const x=40+i*260;doc.setFontSize(8);doc.setTextColor(120);doc.text(label,x,y);doc.setFontSize(10);doc.setTextColor(30);let yy=y+14;lines.forEach(l=>{doc.text(pt(l),x,yy);yy+=13});end=Math.max(end,yy)});return end+8}
-const TBL={margin:{left:40,right:40},styles:{fontSize:9,cellPadding:6,textColor:30},headStyles:{fillColor:[240,240,240],textColor:30,fontStyle:'bold'},theme:'plain'};
-function pdfTotals(doc,lines){let ty=doc.lastAutoTable.finalY+18;if(ty+lines.length*16>790){doc.addPage();ty=60}
- lines.forEach(([l,v,c])=>{if(c=='g'){doc.setDrawColor(30);doc.setLineWidth(1);doc.line(340,ty-11,555,ty-11);doc.setFont('helvetica','bold');doc.setFontSize(11)}else{doc.setFont('helvetica','normal');doc.setFontSize(10)}
-  doc.text(pt(l),345,ty);doc.text(pt(v),555,ty,{align:'right'});ty+=c=='g'?19:15});doc.setFont('helvetica','normal');return ty}
-function pdfReceipt(doc,o){let y=pdfHead(doc,'Receipt',[`Order ${o.name}`,fmtDT(o.created),`Payment status: ${o.fin||'-'}`,payLabel(o)]);
- const bill=addrLines(o.bill);const b=(bill.length?bill:[o.customer||'Guest']).concat(o.email?[o.email]:[],o.custId?['Customer ID: '+o.custId]:[]);const s=addrLines(o.shipTo);
- y=pdfBlocks(doc,y,s.length?[['BILL TO',b],['SHIP TO',s]]:[['BILL TO',b]]);
- doc.autoTable({...TBL,startY:y,head:[['Item','Qty','Price','Total']],body:o.items.map(i=>[pt(i.t+(i.v?' - '+i.v:'')+(i.sku?' (SKU '+i.sku+')':'')),String(i.q),pm(i.q?i.a/i.q:0),pm(i.a)]),
-  columnStyles:{1:{halign:'right',cellWidth:40},2:{halign:'right',cellWidth:85},3:{halign:'right',cellWidth:90}},didParseCell:d=>{if(d.column.index>0)d.cell.styles.halign='right'}});
- const ty=pdfTotals(doc,totLines(o,pm));doc.setFontSize(9);doc.setTextColor(120);doc.text('Thank you for your order.'+(o.cancelled?' This order was cancelled.':''),297,Math.min(ty+28,815),{align:'center'});doc.setTextColor(20)}
-async function dlReceipts(ids){ids=ids.filter(id=>D.orders.has(id));if(!ids.length)return toast('No orders');if(ids.length>500){toast('Maximum 500 receipts at a time. Downloading the first 500.');ids=ids.slice(0,500)}
- try{toast('Creating PDF...');const J=await PDF();const doc=new J({unit:'pt',format:'a4'});ids.forEach((id,i)=>{if(i)doc.addPage();pdfReceipt(doc,D.orders.get(id))});
-  const o=D.orders.get(ids[0]);doc.save(ids.length==1?`receipt-${nk(o.name)}.pdf`:`receipts-${ids.length}-orders.pdf`)}catch(e){toast(e.message)}}
-function pdfStatement(doc,k){const os=custOrders(k);if(!os.length)return'';const last=os[os.length-1],T=stmtTotals(os);
- let y=pdfHead(doc,'Customer statement',[`${fmtDate(os[0].created)} to ${fmtDate(last.created)}`,`Generated ${fmtDT(new Date().toISOString())}`]);const bill=addrLines(last.bill);
- y=pdfBlocks(doc,y,[['CUSTOMER',(bill.length?bill:[last.customer||'Guest']).concat(last.email?[last.email]:[],last.custId?['Customer ID: '+last.custId]:[])]]);
- doc.autoTable({...TBL,startY:y,head:[['Date','Order','Status','Total','Refunded','Net']],body:os.map(o=>[fmtDate(o.created),o.name,o.cancelled?'cancelled':o.fin,pm(o.total),pm(o.refunded),pm(o.total-o.refunded)].map(pt)),
-  columnStyles:{3:{halign:'right'},4:{halign:'right'},5:{halign:'right'}},didParseCell:d=>{if(d.column.index>2)d.cell.styles.halign='right'}});
- pdfTotals(doc,[['Orders',String(T.orders)],['Total purchased',pm(T.total)],['Refunded','-'+pm(T.ref)],['Net',pm(T.total-T.ref),'g']]);
- return last.customer||'Customer'}
-async function dlStatement(k){if(!custOrders(k).length)return toast('No orders');try{const J=await PDF();const doc=new J({unit:'pt',format:'a4'});const nm=pdfStatement(doc,k);
- doc.save(`statement-${nm.toLowerCase().replace(/[^a-z0-9]+/g,'-')}.pdf`)}catch(e){toast(e.message)}}
+async function dlPDF(G){if(!G.length)return toast('Nothing to download');
+ try{toast('Creating PDF...');const J=await PDF();const doc=new J({unit:'pt',format:'a4',orientation:'landscape'});const W=doc.internal.pageSize.getWidth();
+  G.forEach((g,i)=>{if(i)doc.addPage();doc.setTextColor(25);doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text(pt(D.shopName||'Store'),36,44);
+   doc.text('Bank deposit reconciliation',W-36,44,{align:'right'});doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(90);
+   doc.text(pt(`Deposit date: ${g.date?fmtDate(g.date):'Upcoming'}   ·   Status: ${PST[g.status]||g.status}${g.num?`   ·   Payout #${g.num}`:''}`),36,62);
+   doc.text(pt(`${g.orders} orders · ${g.custs.length} customers`),W-36,62,{align:'right'});
+   const body=g.rows.map(r=>[r.order||'-',(r.customer||r.label||'-')+(r.customer&&r.label?` (${r.label})`:''),r.custId,r.company,r.card,pm(r.amount),r.fee?pm(-r.fee):pm(0),pm(r.net)].map(pt));
+   const tot=[['Total charges & tax',pm(g.charge),'',''],['Processing fees','',pm(-g.fee),''],['NET BANK DEPOSIT','','',pm(g.net)]];
+   if(g.deposit!=null)tot.push(['Bank deposit per Shopify','','',pm(g.deposit)],['Difference','','',pm(g.deposit-g.net)]);
+   doc.autoTable({startY:76,margin:{left:36,right:36},theme:'plain',styles:{fontSize:9,cellPadding:5,textColor:30},headStyles:{fillColor:[24,48,84],textColor:255,fontStyle:'bold'},alternateRowStyles:{fillColor:[248,248,248]},
+    head:[['Order #','Customer / Transaction','Customer ID','Company','Card','Charge','Processing fee','Net']],body,
+    foot:tot.map(([l,a,b,c])=>[{content:l,colSpan:5,styles:{halign:'right'}},a,b,c]),footStyles:{fillColor:[255,255,255],textColor:30,fontStyle:'normal'},showFoot:'lastPage',
+    columnStyles:{5:{halign:'right'},6:{halign:'right'},7:{halign:'right'}},
+    didParseCell:d=>{if(d.column.index>4)d.cell.styles.halign='right';if(d.section=='foot'&&d.row.index==2){d.cell.styles.fontStyle='bold';d.cell.styles.fillColor=[221,235,247]}
+     if(d.section=='body'&&d.column.index>4&&String(d.cell.raw).trim().startsWith('-'))d.cell.styles.textColor=[199,10,36]}})});
+  doc.save(fname(G)+'.pdf')}catch(e){toast(e.message||String(e))}}
 
 /* ---------- events ---------- */
-$('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;UI.drill=null;setTab(b.dataset.t);render()};
-function syncCal(){const b=bounds();$('#from').value=b.f||'';$('#to').value=b.to||''}
-$('#range').onchange=e=>{UI.range=e.target.value;if(UI.range=='custom'){UI.from=$('#from').value;UI.to=$('#to').value}syncCal();render()};
-const calChange=()=>{UI.range='custom';UI.from=$('#from').value;UI.to=$('#to').value;$('#range').value='custom';render()};
-$('#from').onchange=calChange;$('#to').onchange=calChange;syncCal();
+$('#calBtn').onclick=e=>{e.stopPropagation();togglePop()};
+$('#pop').onclick=e=>{e.stopPropagation();const r=e.target.dataset?.r;if(r){UI.range=r;togglePop(false);drawPop();render();return}
+ if(e.target.id=='capply'){const f=$('#cf').value,t=$('#ct').value;if(!f&&!t)return;UI.range='custom';UI.from=f;UI.to=t;togglePop(false);drawPop();render()}};
+document.addEventListener('click',()=>{if(!$('#pop').hidden)togglePop(false)});
+document.addEventListener('keydown',e=>{if(e.key=='Escape'&&!$('#pop').hidden)togglePop(false)});
 $('#refresh').onclick=e=>sync(e.shiftKey);
-$('#view').addEventListener('keydown',e=>{const kp=e.target.closest?.('[data-kpi]');if(kp&&(e.key=='Enter'||e.key==' ')){e.preventDefault();drill(kp.dataset.kpi)}});
-$('#view').addEventListener('change',e=>{const el=e.target,ds=el.dataset||{};if(!UI.rep)return;
- if(ds.rp){const[g,k]=ds.rp.split('.');UI.rep[g][k]=el.value;return renderReports()}
- if(ds.rc){const S=UI.rep[ds.rc].cols;el.checked?S.add(el.value):S.delete(el.value)}});
-let tmr;$('#view').addEventListener('input',e=>{const el=e.target;if(!el.dataset.f)return;UI.f[UI.tab][el.dataset.f]=el.value;clearTimeout(tmr);tmr=setTimeout(()=>render(true),el.type=='search'?180:0)});
-$('#view').addEventListener('click',e=>{const t=e.target;const ds=t.dataset||{};
- const kp=t.closest('[data-kpi]');if(kp)return drill(kp.dataset.kpi);
- if(t.id=='back'){UI.drill=null;setTab('dash');return render()}
- if(ds.ra)return repAction(ds.ra);
- if(ds.ck!=null&&UI.sel[UI.tab]){const S=UI.sel[UI.tab];t.checked?S.add(ds.ck):S.delete(ds.ck);return render(true)}
- if(ds.ckall&&UI.sel[UI.tab]){const S=UI.sel[UI.tab];const keys=[...ROWMAP.keys()];t.checked?keys.forEach(k=>S.add(k)):keys.forEach(k=>S.delete(k));return render(true)}
- if(t.id=='selZip')return dlSelected(true);if(t.id=='selCsv')return dlSelected(false);if(t.id=='selClr'){UI.sel[UI.tab].clear();return render(true)}
- if(ds.rv)return openModal('r',ds.rv);if(ds.rd)return dlReceipts([ds.rd]);if(ds.sv)return openModal('s',ds.sv);if(ds.sd)return dlStatement(ds.sd);if(t.id=='bulk')return dlReceipts(BULK);
- if(t.id=='exp')return exportCSV();if(t.id=='copy')return copyTable();if(t.id=='more'){UI.limit+=150;return render(true)}
- const tr=t.closest('tr.p');if(tr){const k=tr.dataset.k;UI.open.has(k)?UI.open.delete(k):UI.open.add(k);render(true)}});
+let tmr;$('#view').addEventListener('input',e=>{if(e.target.id!='q')return;UI.q=e.target.value;clearTimeout(tmr);tmr=setTimeout(render,200)});
+$('#view').addEventListener('click',e=>{const t=e.target.closest('button,input')||e.target,ds=t.dataset||{};const byId=id=>VIS.find(g=>g.id==id);
+ if(t.id=='all'){VIS.forEach(g=>t.checked?UI.sel.add(g.id):UI.sel.delete(g.id));return render()}
+ if(ds.ck!=null){t.checked?UI.sel.add(ds.ck):UI.sel.delete(ds.ck);return render()}
+ if(ds.c)return dlCSV([byId(ds.c)].filter(Boolean));if(ds.pdf)return dlPDF([byId(ds.pdf)].filter(Boolean));
+ if(t.id=='dcsv')return dlCSV(pick());if(t.id=='dpdf')return dlPDF(pick());
+ const tr=e.target.closest('tr.p');if(tr){const k=tr.dataset.k;UI.open.has(k)?UI.open.delete(k):UI.open.add(k);render()}});
 setInterval(()=>{if(document.visibilityState=='visible'&&!syncing)sync()},5*60*1000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible'&&D.lastSync&&Date.now()-Date.parse(D.lastSync)>2*60*1000)sync()});
 
-/* ---------- demo data (only for previewing outside Shopify) ---------- */
+/* ---------- demo data (only when opened outside Shopify) ---------- */
 function demo(){let seed=7;const r=()=>(seed=(seed*16807)%2147483647)/2147483647;const pick=a=>a[Math.floor(r()*a.length)];
- D.shopName='Demo Store';CUR='USD';D.shopInfo={name:'Demo Store',email:'orders@demo-store.example',addr:{name:'',company:'',a1:'200 Commerce Way',a2:'',city:'Houston',prov:'TX',zip:'77002',country:'United States',phone:''}};
- const products=[['Vertical Lift Kit',1249],['Heavy Duty Lift Arm',689],['Hydraulic Pump Unit',899],['Remote Control Module',149],['Safety Sensor Pack',89],['Mounting Bracket Set',59],['Lift Platform Pro',2199],['Replacement Cable 10ft',39],['Battery Backup Unit',329],['Installation Toolkit',119]];
- const countries=[['United States','US',['Houston','Phoenix','Denver','Atlanta','Chicago'],46],['Canada','CA',['Toronto','Calgary','Vancouver'],14],['United Kingdom','GB',['London','Leeds','Bristol'],10],['Australia','AU',['Sydney','Melbourne'],8],['Germany','DE',['Berlin','Munich'],6],['Mexico','MX',['Monterrey','Guadalajara'],5],['India','IN',['Mumbai','Bengaluru'],4]];
- const first=['Maria','James','Priya','Tom','Ana','David','Olivia','Liam','Sofia','Noah','Emma','Lucas','Mia','Ethan','Chloe','Ryan','Grace','Omar','Hannah','Leo','Ava','Mateo','Zoe','Ivan','Nina'];
- const last=['Lopez','Carter','Nair','Becker','Silva','Kim','Brown','Wilson','Garcia','Muller','Patel','Martin','Clark','Young','Walker','Hall','Allen','Khan','Scott','Reed'];
- const cos=['','','','Apex Builders','Northline Fitness','Summit Physio','Harbor Logistics','','Keystone Clinics','BrightCare Homes',''];
- const wsum=countries.reduce((a,c)=>a+c[3],0);const pickC=()=>{let x=r()*wsum;for(const c of countries){x-=c[3];if(x<=0)return c}return countries[0]};
- const custs=Array.from({length:150},(_,i)=>{const c=pickC(),fn=pick(first),lnm=pick(last);return{id:String(7000+i),name:`${fn} ${lnm}`,email:`${fn}.${lnm}${i}@example.com`.toLowerCase(),co:pick(cos),c,city:pick(c[2]),w:r()**3}});
- const now=new Date();let no=1001;const cards=['visa','mastercard','american_express','visa','discover'];
- for(let d=210;d>=0;d--){const day=addDays(now,-d);const dow=day.getDay();const base=dow==0?1:dow==6?2:dow==2||dow==3?6:4;const cnt=Math.max(0,Math.round(base*(0.6+r()*0.9)*(1+(210-d)/420)));
-  for(let k=0;k<cnt;k++){const c=r()<0.55?custs[Math.floor(r()**2.2*custs.length)]:pick(custs);const t=new Date(day);t.setHours(Math.floor(8+r()*11+(r()<0.2?-6:0)),Math.floor(r()*60));if(t>now)continue;
-   const items=[];const ni=1+Math.floor(r()**2*3);for(let j=0;j<ni;j++){const p=products[Math.floor(r()**1.6*products.length)];const q=1+Math.floor(r()**3*3);items.push({t:p[0],q,a:p[1]*q,p:''})}
-   const total=+(items.reduce((a,i)=>a+i.a,0)*(r()<0.15?0.9:1)).toFixed(2);const refunded=r()<0.04?+(total*(r()<0.5?1:0.3)).toFixed(2):0;
-   const id=String(5500000000+no);const card=pick(cards);
-   D.orders.set(id,{id,name:'#'+no,created:t.toISOString(),updated:t.toISOString(),cancelled:r()<0.01,test:false,fin:refunded?(refunded>=total?'refunded':'partially refunded'):(d<2&&r()<0.2?'pending':'paid'),
-    ful:d<3?'unfulfilled':r()<0.04?'partially fulfilled':'fulfilled',source:'web',total,refunded,gateway:'Shopify Payments',card,custId:c.id,customer:c.name,email:c.email,company:c.co,country:c.c[0],cc:c.c[1],city:c.city,items,
-    sub:total,disc:+(items.reduce((a,i)=>a+i.a,0)-total).toFixed(2),ship:0,tax:0,bill:{name:c.name,company:c.co,a1:`${100+Math.floor(r()*900)} Market Street`,a2:'',city:c.city,prov:'',zip:String(10000+Math.floor(r()*80000)),country:c.c[0],phone:''},shipTo:null});
-   const fee=+(total*0.029+0.3).toFixed(2);const pd=addDays(t,2+(t.getDay()==5?2:t.getDay()==6?1:0));const pk=ymd(pd);
-   D.txns.set('t'+no,{id:'t'+no,date:t.toISOString(),type:'charge',src:'charge',test:false,amount:total,fee,net:+(total-fee).toFixed(2),orderName:'#'+no,payoutId:'p'+pk,payoutStatus:''});
-   if(refunded){const rt=addDays(t,3);if(rt<now){D.txns.set('r'+no,{id:'r'+no,date:rt.toISOString(),type:'refund',src:'refund',test:false,amount:-refunded,fee:0,net:-refunded,orderName:'#'+no,payoutId:'p'+ymd(addDays(rt,2)),payoutStatus:''})}}
+ D.shopName='Demo Store';CUR='USD';
+ const first=['Larry','Keith','Colin','Jerry','Charles','Maria','Priya','Tom','Ana','David','Olivia','Grace','Omar','Hannah','Leo'],last=['Masters','Boyd','Lasch','Hill','Hewitt','Lopez','Nair','Becker','Silva','Kim','Brown','Reed','Khan','Scott','Young'];
+ const cos=['','','Apex Builders','Northline Fitness','','Summit Physio','',''];const cards=['visa','mastercard','american_express','visa','discover'];
+ const custs=Array.from({length:40},(_,i)=>({id:String(7000+i),name:`${pick(first)} ${pick(last)}`,co:pick(cos)}));
+ const now=new Date();let no=8700;
+ for(let d=95;d>=0;d--){const day=addDays(now,-d);if(day.getDay()==0)continue;const cnt=Math.floor(r()*4);
+  for(let k=0;k<cnt;k++){const c=pick(custs);const t=new Date(day);t.setHours(9+Math.floor(r()*9),Math.floor(r()*60));if(t>now)continue;
+   const total=+(r()<0.3?2500+r()*2500:80+r()*900).toFixed(2);const id=String(5500000000+no),name='#'+no;const card=pick(cards);
+   D.orders.set(id,{id,name,created:t.toISOString(),cancelled:false,total,gateway:'Shopify Payments',card,custId:c.id,customer:c.name,email:c.name.toLowerCase().replace(' ','.')+'@example.com',company:c.co,txs:[]});
+   const pd=addDays(t,2+(t.getDay()==5?2:t.getDay()==6?1:0));const pid='p'+ymd(pd);const fee=+(total*0.029+0.3).toFixed(2);
+   D.txns.set('t'+no,{id:'t'+no,date:t.toISOString(),type:'charge',amount:total,fee,net:+(total-fee).toFixed(2),orderName:name,payoutId:pid});
+   if(r()<0.06){const a=+(total*0.07).toFixed(2);D.txns.set('x'+no,{id:'x'+no,date:t.toISOString(),type:'marketplace_facilitator_tax',amount:-a,fee:0,net:-a,orderName:name,payoutId:pid})}
+   if(r()<0.04){const a=+(total*0.5).toFixed(2);D.txns.set('r'+no,{id:'r'+no,date:addDays(t,1).toISOString(),type:'refund',amount:-a,fee:0,net:-a,orderName:name,payoutId:'p'+ymd(addDays(pd,1))})}
    no++}}
- const sums=new Map();for(const t of D.txns.values())sums.set(t.payoutId,(sums.get(t.payoutId)||0)+t.net);
- const today=ymd(now);let pn=88000;
- for(const[id,v]of[...sums.entries()].sort()){const date=id.slice(1);const status=date>today?(date==ymd(addDays(now,1))?'in_transit':'scheduled'):'paid';D.payouts.set(id,{id,num:String(pn++),date:date+'T12:00:00Z',status,net:+v.toFixed(2)})}
- for(const t of D.txns.values())t.payoutStatus=D.payouts.get(t.payoutId)?.status||''}
+ const sums=new Map();for(const t of D.txns.values())sums.set(t.payoutId,(sums.get(t.payoutId)||0)+t.net);const today=ymd(now);let pn=88000;
+ for(const[id,v]of[...sums.entries()].sort()){const date=id.slice(1);D.payouts.set(id,{id,num:String(pn++),date:date+'T12:00:00Z',status:date>today?'scheduled':date==today?'in_transit':'paid',net:+(v-(pn%11==0?12.5:0)).toFixed(2)})}}
 
 /* ---------- start ---------- */
+drawPop();
 (async()=>{if(!LIVE){render();await sync();return}
  D.shop=window.shopify?.config?.shop||new URLSearchParams(location.search).get('shop')||'';
  if(await load()){setStatus();render()}
