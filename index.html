@@ -37,19 +37,20 @@ svg{width:16px;height:16px;flex:none}
 .search input{border:0;outline:0;flex:1;min-height:32px;background:none;color:var(--ink)}
 .dl{display:flex;gap:6px;align-items:center;color:var(--mut);font-size:13px}
 table{border-collapse:collapse;width:100%;font-size:13.5px}
-th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
 th{font-size:12px;font-weight:600;color:var(--mut)}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .ck{width:36px;padding-right:0}.ck input{width:16px;height:16px;cursor:pointer;vertical-align:middle}
 tr.p{cursor:pointer}tr.p:hover>td{background:#fafafa}
-.cs{color:var(--mut);max-width:320px;overflow:hidden;text-overflow:ellipsis}
+.cs{color:var(--mut);max-width:200px;overflow:hidden;text-overflow:ellipsis}
 .st{font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:5px}.st i{width:7px;height:7px;border-radius:50%;background:currentColor}
 .ok{color:var(--green)}.bad{color:var(--red)}.pend{color:var(--blue)}.na{color:var(--mut)}
 .chev{display:inline-block;width:14px;color:var(--mut);transition:transform .15s}.open .chev{transform:rotate(90deg)}
-tr.det>td{padding:0 14px 16px 50px;background:#fff;white-space:normal}
+tr.det>td{padding:0 12px 16px 24px;background:#fff;white-space:normal;max-width:0}
+.card{overflow:hidden}.tw{overflow-x:auto}
 .blend{border:1px solid var(--line);border-radius:10px;overflow:auto;margin-top:2px}
-.blend th{background:var(--soft)}.blend td,.blend th{padding:7px 12px}
-.blend .neg{color:var(--red)}.blend .tag{font-size:11px;color:var(--mut);margin-left:6px}
+.blend th{background:var(--soft)}.blend td,.blend th{padding:7px 9px}
+.blend .neg{color:var(--red)}.blend .sm{font-size:12px;color:var(--mut)}.blend .tag{font-size:11px;color:var(--mut);margin-left:6px}
 .tot td{border-bottom:0;padding:5px 12px}.tot.big td{font-weight:700;background:#eaf4ff;border-top:1px solid var(--line)}.tot .l{text-align:right;color:var(--mut)}.tot.big .l{color:var(--ink)}
 .empty{padding:48px 20px;text-align:center;color:var(--mut)}
 .foot{color:var(--mut);font-size:12.5px;padding:10px 14px}
@@ -57,6 +58,12 @@ tr.det>td{padding:0 14px 16px 50px;background:#fff;white-space:normal}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#303030;color:#fff;padding:9px 15px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}.toast.on{opacity:1}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;margin-right:6px;vertical-align:middle}.dot.busy{background:var(--blue);animation:p 1s infinite}.dot.err{background:var(--red)}
 @keyframes p{50%{opacity:.3}}@media(prefers-reduced-motion:reduce){.dot.busy{animation:none}}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border-radius:12px;box-shadow:0 1px 0 rgba(0,0,0,.06),0 0 0 1px rgba(0,0,0,.04);padding:12px 14px;text-align:left;display:block;min-height:0;border:0;font-weight:400;width:100%}
+.stat .l{font-size:12.5px;color:var(--mut)}.stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;margin:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stat .s{font-size:12px;color:var(--mut)}
+button.stat:hover{box-shadow:0 0 0 2px #b9d3f5}button.stat.on{box-shadow:0 0 0 2px var(--blue)}
+.chip{display:inline-flex;gap:6px;align-items:center;background:#eaf4ff;color:#00408f;border-radius:99px;padding:2px 4px 2px 10px;font-size:12.5px}.chip button{min-height:22px;padding:0 7px;border:0;background:none;color:inherit}
+@media(max-width:900px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.hide-s{display:none}}
 </style>
 </head>
@@ -99,7 +106,7 @@ const ICON={csv:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stro
 
 /* ---------- state ---------- */
 const D={orders:new Map(),txns:new Map(),payouts:new Map(),lastSync:null,shop:'',shopName:'',noPayments:'',warn:''};
-const UI={range:'30',from:'',to:'',q:'',open:new Set(),sel:new Set()};
+const UI={range:'30',from:'',to:'',q:'',f:'',open:new Set(),sel:new Set()};
 let syncing=false,syncErr='',progMsg='';
 
 /* ---------- cache (IndexedDB, only for speed) ---------- */
@@ -107,8 +114,8 @@ const DB={o(){return new Promise((res,rej)=>{const r=indexedDB.open('payout-reco
  async get(k){try{const db=await this.o();return await new Promise(res=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res()})}catch(e){return}},
  async set(k,v){try{const db=await this.o();await new Promise(res=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=res})}catch(e){}}};
 const key=()=>'data:'+(D.shop||'demo');
-const save=()=>DB.set(key(),{v:4,orders:[...D.orders.values()],txns:[...D.txns.values()],payouts:[...D.payouts.values()],lastSync:D.lastSync,cur:CUR,shopName:D.shopName,noPayments:D.noPayments});
-async function load(){const d=await DB.get(key());if(!d||d.v!==4)return false;D.orders=new Map(d.orders.map(o=>[o.id,o]));D.txns=new Map(d.txns.map(t=>[t.id,t]));D.payouts=new Map(d.payouts.map(p=>[p.id,p]));D.lastSync=d.lastSync;CUR=d.cur||CUR;D.shopName=d.shopName||'';D.noPayments=d.noPayments||'';return true}
+const save=()=>DB.set(key(),{v:5,orders:[...D.orders.values()],txns:[...D.txns.values()],payouts:[...D.payouts.values()],lastSync:D.lastSync,cur:CUR,shopName:D.shopName,noPayments:D.noPayments});
+async function load(){const d=await DB.get(key());if(!d||d.v!==5)return false;D.orders=new Map(d.orders.map(o=>[o.id,o]));D.txns=new Map(d.txns.map(t=>[t.id,t]));D.payouts=new Map(d.payouts.map(p=>[p.id,p]));D.lastSync=d.lastSync;CUR=d.cur||CUR;D.shopName=d.shopName||'';D.noPayments=d.noPayments||'';return true}
 
 /* ---------- Shopify Admin GraphQL (Direct API access, no backend) ---------- */
 async function gql(query,variables){
@@ -130,16 +137,19 @@ const Q_SHOP=`{shop{name myshopifyDomain currencyCode}}`;
 const Q_ORDERS=`query($after:String,$q:String,$n:Int!){orders(first:$n,after:$after,query:$q,sortKey:UPDATED_AT){pageInfo{hasNextPage endCursor}nodes{
  id legacyResourceId name createdAt cancelledAt paymentGatewayNames totalPriceSet{shopMoney{amount}}
  customer{legacyResourceId displayName email} billingAddress{name company} purchasingEntity{...on PurchasingCompany{company{name}}}
- transactions(first:10){id kind status processedAt createdAt gateway amountSet{shopMoney{amount}} paymentDetails{...on CardPaymentDetails{company}}}}}}`;
+ transactions(first:10){id kind status processedAt createdAt gateway formattedGateway amountSet{shopMoney{amount}} paymentDetails{...on CardPaymentDetails{company number wallet bin}}}}}}`;
 const Q_PAYOUTS=`query($after:String,$q:String,$n:Int!){shopifyPaymentsAccount{payouts(first:$n,after:$after,query:$q,sortKey:ISSUED_AT,reverse:true){pageInfo{hasNextPage endCursor}nodes{id legacyResourceId issuedAt status net{amount}}}}}`;
 const Q_TXNS=`query($after:String,$q:String,$n:Int!){shopifyPaymentsAccount{balanceTransactions(first:$n,after:$after,query:$q,hideTransfers:true,sortKey:PROCESSED_AT,reverse:true){pageInfo{hasNextPage endCursor}nodes{
  id type transactionDate amount{amount} fee{amount} net{amount} associatedOrder{id name} associatedPayout{id status}}}}}`;
 
-function normOrder(n){const card=(n.transactions||[]).find(t=>t.paymentDetails?.company)?.paymentDetails.company||'';
+const PAY=(gw,fg,c)=>{const g=(gw+' '+fg).toLowerCase();if(/cash on delivery|\bcod\b/.test(g))return'Cash on delivery';if(/bank/.test(g))return'Bank transfer';if(/money order|cheque|check/.test(g))return'Cheque / money order';
+ if(c?.wallet)return cardName(c.wallet);if(c?.company||/shopify_payments|stripe|paypal_card|card/.test(g))return'Credit / debit card';if(/paypal/.test(g))return'PayPal';if(/manual/.test(g))return'Manual';return fg||cardName(gw)||''};
+function normOrder(n){const tx=(n.transactions||[]).filter(t=>t.status=='SUCCESS');const pt=tx.find(t=>t.paymentDetails?.company)||tx.find(t=>/SALE|CAPTURE/.test(t.kind))||{};const c=pt.paymentDetails||{};const card=c.company||'';
  return{id:String(n.legacyResourceId||n.id),name:n.name,created:n.createdAt,cancelled:!!n.cancelledAt,total:+(n.totalPriceSet?.shopMoney?.amount||0),gateway:(n.paymentGatewayNames||[]).join(', '),card,
   custId:n.customer?.legacyResourceId?String(n.customer.legacyResourceId):'',customer:n.customer?.displayName||n.billingAddress?.name||'',email:(n.customer?.email||'').toLowerCase(),
   company:n.purchasingEntity?.company?.name||n.billingAddress?.company||'',
-  txs:(n.transactions||[]).filter(t=>t.status=='SUCCESS'&&/^(SALE|CAPTURE|REFUND)$/.test(t.kind||'')).map(t=>({id:String(t.id||'').split('/').pop(),kind:t.kind.toLowerCase(),date:t.processedAt||t.createdAt,amount:+(t.amountSet?.shopMoney?.amount||0),gateway:t.gateway||''}))}}
+  method:PAY(pt.gateway||'',pt.formattedGateway||(n.paymentGatewayNames||[])[0]||'',c),last4:String(c.number||'').replace(/\D/g,'').slice(-4),wallet:c.wallet?cardName(c.wallet):'',bin:c.bin||'',
+  txs:(n.transactions||[]).filter(t=>t.status=='SUCCESS'&&/^(SALE|CAPTURE|REFUND)$/.test(t.kind||'')).map(t=>({id:String(t.id||'').split('/').pop(),kind:t.kind.toLowerCase(),date:t.processedAt||t.createdAt,amount:+(t.amountSet?.shopMoney?.amount||0),gateway:t.gateway||'',fg:t.formattedGateway||''}))}}
 const normTxn=t=>({id:t.id,date:t.transactionDate,type:(t.type||'').toLowerCase(),amount:+t.amount.amount,fee:+t.fee.amount,net:+t.net.amount,orderName:t.associatedOrder?.name||'',payoutId:t.associatedPayout?.id||''});
 const normPayout=p=>({id:p.id,num:String(p.legacyResourceId||''),date:p.issuedAt,status:(p.status||'').toLowerCase(),net:+p.net.amount});
 
@@ -190,31 +200,35 @@ function togglePop(open){const p=$('#pop');open=open??p.hidden;if(open)drawPop()
 const FALLBACK=()=>!D.txns.size&&!!D.noPayments;
 let OIDX=null;const orderByName=n=>{if(!OIDX){OIDX=new Map();for(const o of D.orders.values())OIDX.set(nk(o.name),o)}return OIDX.get(nk(n))};
 const tLabel=t=>t=='charge'||t=='sale'||t=='capture'?'':/tax/.test(t)?'Marketplace sales tax':cardName(t);
-function rows(){const src=FALLBACK()?[...D.orders.values()].flatMap(o=>(o.txs||[]).map(t=>{const a=t.kind=='refund'?-Math.abs(t.amount):t.amount;return{id:o.id+'-'+t.id,date:t.date,type:t.kind,amount:a,fee:0,net:a,orderName:o.name,payoutId:'day:'+ld(t.date),gw:t.gateway}})):[...D.txns.values()];
+const otx=(o,t,pid)=>{const a=t.kind=='refund'?-Math.abs(t.amount):t.amount;return{id:o.id+'-'+t.id,date:t.date,type:t.kind,amount:a,fee:0,net:a,orderName:o.name,payoutId:pid,gw:t.gateway}};
+function rows(){const fb=FALLBACK();const src=fb?[...D.orders.values()].flatMap(o=>(o.txs||[]).map(t=>otx(o,t,'day:'+ld(t.date)))):[...D.txns.values()];
+ if(!fb)for(const o of D.orders.values())if(!o.cancelled)for(const t of(o.txs||[]))if(t.gateway&&!/shopify_payments/i.test(t.gateway))src.push(otx(o,t,'other'));
  return src.map(t=>{const o=t.orderName?orderByName(t.orderName):null;const ref=t.type.includes('refund');
-  return{...t,order:t.orderName,orderId:o?.id||'',customer:o?.customer||'',custId:o?.custId||'',email:o?.email||'',company:o?.company||'',card:cardName(o?.card||t.gw||o?.gateway||''),
+  return{...t,order:t.orderName,orderId:o?.id||'',customer:o?.customer||'',custId:o?.custId||'',email:o?.email||'',company:o?.company||'',card:cardName(o?.card||''),last4:o?.last4||'',wallet:o?.wallet||'',bin:o?.bin||'',method:o?.method||cardName(t.gw||''),cardTxt:[cardName(o?.card||''),o?.last4?'•••• '+o.last4:''].filter(Boolean).join(' '),
    label:tLabel(t.type),gross:!ref&&t.amount>0?t.amount:0,refunded:ref?Math.abs(t.amount):0}})}
 function groups(){OIDX=null;const R=rows(),m=new Map();
  if(!FALLBACK())for(const p of D.payouts.values())m.set(p.id,{id:p.id,num:p.num,date:ld(p.date),status:p.status,deposit:p.net,rows:[]});
- for(const r of R){const id=r.payoutId||'pending';let g=m.get(id);if(!g){g={id,num:'',date:id.startsWith('day:')?id.slice(4):'',status:id.startsWith('day:')?'no payout':'pending',deposit:null,rows:[]};m.set(id,g)}g.rows.push(r)}
- for(const g of m.values()){g.rows.sort((a,b)=>nk(b.order).localeCompare(nk(a.order),undefined,{numeric:true}));
+ for(const r of R){const id=r.payoutId||'pending';let g=m.get(id);if(!g){g={id,num:'',date:id.startsWith('day:')?id.slice(4):'',status:id=='other'?'other':id.startsWith('day:')?'no payout':'pending',deposit:null,rows:[]};m.set(id,g)}g.rows.push(r)}
+ for(const g of m.values())regroup(g);
+ return[...m.values()].sort((a,b)=>(a.id=='other')-(b.id=='other')||(b.date||'9999').localeCompare(a.date||'9999'))}
+function regroup(g){{g.rows.sort((a,b)=>nk(b.order).localeCompare(nk(a.order),undefined,{numeric:true}));
   g.charge=sum(g.rows,'amount');g.fee=sum(g.rows,'fee');g.net=sum(g.rows,'net');g.gross=sum(g.rows,'gross');g.refunded=sum(g.rows,'refunded');
   g.custs=[...new Set(g.rows.map(r=>r.customer||r.label).filter(Boolean))];g.orders=new Set(g.rows.map(r=>r.order).filter(Boolean)).size;
-  g.match=g.deposit==null?'na':!g.rows.length?'unv':Math.abs(g.deposit-g.net)<0.01?'match':'mismatch'}
- return[...m.values()].sort((a,b)=>(b.date||'9999').localeCompare(a.date||'9999'))}
-function visible(){const b=bounds(),q=UI.q.trim().toLowerCase(),qn=parseFloat(q.replace(/[^\d.]/g,''));
- return groups().filter(g=>(g.date?inB(g.date,b)||g.status=='scheduled'||g.status=='in_transit':true)&&(g.rows.length||g.deposit)&&
+  g.match=g.deposit==null?'na':!g.rows.length?'unv':Math.abs(g.deposit-g.net)<0.01?'match':'mismatch'}}
+function visible(useF=true){const b=bounds(),q=UI.q.trim().toLowerCase(),qn=parseFloat(q.replace(/[^\d.]/g,''));
+ const G=groups();G.forEach(g=>{if(g.id=='other'){g.rows=g.rows.filter(r=>inB(ld(r.date),b));regroup(g)}});
+ return G.filter(g=>(!useF||((UI.f!='diff'||g.match=='mismatch')&&(UI.f!='unm'||g.rows.some(r=>r.order&&!r.customer))))&&(g.date?inB(g.date,b)||g.status=='scheduled'||g.status=='in_transit':true)&&(g.rows.length||g.deposit)&&
   (!q||(g.date||'').includes(q)||(!isNaN(qn)&&Math.abs((g.deposit??g.net)-qn)<0.005)||g.rows.some(r=>[r.order,r.customer,r.custId,r.company,r.email].some(v=>String(v||'').toLowerCase().includes(q))||nk(r.order)==nk(q)))) }
 const STATUS={match:['ok','Matched'],mismatch:['bad','Difference'],unv:['na','No transactions'],na:['na','']};
-const PST={paid:'Paid',in_transit:'In transit',scheduled:'Scheduled',failed:'Failed',canceled:'Canceled',pending:'Not yet paid out','no payout':'No Shopify payout'};
+const PST={paid:'Paid',in_transit:'In transit',scheduled:'Scheduled',failed:'Failed',canceled:'Canceled',pending:'Not yet paid out','no payout':'No Shopify payout',other:'Not in a Shopify deposit'};
 function stBadge(g){if(g.status!='paid'&&g.status!='failed'&&g.status!='canceled')return`<span class="st pend"><i></i>${esc(PST[g.status]||g.status)}</span>`;const[c,l]=STATUS[g.match];return`<span class="st ${c}"><i></i>${l||esc(PST[g.status])}</span>`}
 const neg=v=>v<0?`<span class="neg">-${money(-v)}</span>`:money(v);
-function blend(g){return`<div class="blend"><table><thead><tr><th>Order #</th><th>Customer</th><th>Customer ID</th><th class="hide-s">Company</th><th class="hide-s">Card</th><th class="n">Charge</th><th class="n">Fee</th><th class="n">Net</th></tr></thead><tbody>${
- g.rows.map(r=>`<tr><td><b>${esc(r.order)||'-'}</b></td><td>${esc(r.customer||r.label||'-')}${r.customer&&r.label?`<span class="tag">${esc(r.label)}</span>`:''}</td><td>${esc(r.custId)}</td><td class="hide-s">${esc(r.company)}</td><td class="hide-s">${esc(r.card)}</td><td class="n">${neg(r.amount)}</td><td class="n">${r.fee?neg(-r.fee):money(0)}</td><td class="n">${neg(r.net)}</td></tr>`).join('')}
- <tr class="tot"><td colspan="5" class="l">Total charges &amp; tax</td><td class="n">${neg(g.charge)}</td><td></td><td></td></tr>
- <tr class="tot"><td colspan="5" class="l">Processing fees</td><td></td><td class="n">${neg(-g.fee)}</td><td></td></tr>
- <tr class="tot big"><td colspan="5" class="l">Net bank deposit</td><td></td><td></td><td class="n">${neg(g.net)}</td></tr>
- ${g.deposit!=null?`<tr class="tot"><td colspan="5" class="l">Bank deposit per Shopify</td><td></td><td></td><td class="n">${neg(g.deposit)}</td></tr><tr class="tot"><td colspan="5" class="l">Difference</td><td></td><td></td><td class="n ${Math.abs(g.deposit-g.net)<0.01?'ok':'bad'}">${neg(g.deposit-g.net)}</td></tr>`:''}
+function blend(g){return`<div class="blend"><table><thead><tr><th>Order #</th><th>Customer / Company</th><th>Customer ID</th><th>Payment / Card</th><th class="n">Charge</th><th class="n">Fee</th><th class="n">Net</th></tr></thead><tbody>${
+ g.rows.map(r=>`<tr><td><b>${esc(r.order)||'-'}</b></td><td>${esc(r.customer||r.label||'-')}${r.customer&&r.label?`<span class="tag">${esc(r.label)}</span>`:''}${r.company?`<div class="sm">${esc(r.company)}</div>`:''}</td><td>${esc(r.custId)}</td><td>${esc(r.method)}${r.cardTxt?`<div class="sm">${esc(r.cardTxt)}</div>`:''}</td><td class="n">${neg(r.amount)}</td><td class="n">${r.fee?neg(-r.fee):money(0)}</td><td class="n">${neg(r.net)}</td></tr>`).join('')}
+ <tr class="tot"><td colspan="4" class="l">Total charges &amp; tax</td><td class="n">${neg(g.charge)}</td><td></td><td></td></tr>
+ <tr class="tot"><td colspan="4" class="l">Processing fees</td><td></td><td class="n">${neg(-g.fee)}</td><td></td></tr>
+ <tr class="tot big"><td colspan="4" class="l">Net bank deposit</td><td></td><td></td><td class="n">${neg(g.net)}</td></tr>
+ ${g.deposit!=null?`<tr class="tot"><td colspan="4" class="l">Bank deposit per Shopify</td><td></td><td></td><td class="n">${neg(g.deposit)}</td></tr><tr class="tot"><td colspan="4" class="l">Difference</td><td></td><td></td><td class="n ${Math.abs(g.deposit-g.net)<0.01?'ok':'bad'}">${neg(g.deposit-g.net)}</td></tr>`:''}
  </tbody></table></div>`}
 
 let VIS=[];
@@ -222,15 +236,26 @@ function render(){const v=$('#view');
  if(!D.lastSync&&syncing){v.innerHTML=`<div class="card loading">Loading the store's deposits and orders for the first time. This can take a minute.</div>`;return}
  VIS=visible();const ids=new Set(VIS.map(g=>g.id));[...UI.sel].forEach(k=>ids.has(k)||UI.sel.delete(k));
  const nSel=UI.sel.size,all=VIS.length&&VIS.every(g=>UI.sel.has(g.id));const dep=VIS.reduce((a,g)=>a+(g.deposit??g.net),0),unit=FALLBACK()?'days':'deposits',diff=VIS.filter(g=>g.match=='mismatch').length;
- const keepQ=document.activeElement?.id=='q';
- v.innerHTML=`<div class="card"><div class="bar">
+ const keepQ=document.activeElement?.id=='q';const fb=FALLBACK();
+ const B=visible(false),real=B.filter(g=>g.deposit!=null),paid=real.filter(g=>g.status=='paid'),up=real.filter(g=>g.status!='paid');
+ const allRows=B.flatMap(g=>g.rows).filter(r=>r.order),ordN=new Set(allRows.map(r=>r.order)).size,ordM=new Set(allRows.filter(r=>r.customer).map(r=>r.order)).size;
+ const custN=new Set(allRows.map(r=>r.custId||r.customer).filter(Boolean)).size,difN=B.filter(g=>g.match=='mismatch').length;
+ const tot=fb?B.reduce((a,g)=>a+g.net,0):paid.reduce((a,g)=>a+g.deposit,0);
+ const st=(k,l,val,sub,cls='')=>`<button class="stat ${UI.f&&UI.f==k?'on':''}" data-f="${k}"><div class="l">${l}</div><div class="v ${cls}">${val}</div><div class="s">${sub}</div></button>`;
+ v.innerHTML=`<div class="stats">${st('',fb?'Total received':'Total deposited',money(tot),fb?`${nf(B.length)} payment days`:`${nf(paid.length)} deposits paid to bank`)}${
+  st('',fb?'Payment days':'Deposits',nf(fb?B.length:real.length),fb?'No Shopify payouts':`${nf(up.length)} upcoming · ${money(up.reduce((a,g)=>a+g.deposit,0))}`)}${
+  st('unm','Orders matched',`${nf(ordM)} / ${nf(ordN)}`,ordM<ordN?`${nf(ordN-ordM)} without a customer`:'All orders have a customer',ordM<ordN?'bad':'')}${
+  st('','Customers',nf(custN),'in these deposits')}${
+  st('diff','Deposits with difference',nf(difN),difN?'Click to see them':fb?'Not checked (no payouts)':'All deposits match',difN?'bad':'ok')}</div>
+ ${UI.f?`<div style="margin:-4px 0 10px"><span class="chip">${UI.f=='diff'?'Showing deposits with a difference':'Showing deposits with orders not matched to a customer'}<button data-f="" aria-label="Clear filter">&times;</button></span></div>`:''}
+ <div class="card"><div class="bar">
   <label class="search"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="5.5"/><path d="m13.5 13.5 3 3"/></svg><input id="q" type="search" placeholder="Order #, customer or amount" value="${esc(UI.q)}" aria-label="Search"></label>
   <div class="dl">${nSel?`<span>${nSel} selected</span>`:''}<button id="dcsv" title="Download CSV">${ICON.csv}CSV</button><button id="dpdf" class="pri" title="Download PDF">${ICON.csv}PDF</button></div></div>
-  ${VIS.length?`<table><thead><tr><th class="ck"><input type="checkbox" id="all"${all?' checked':''} aria-label="Select all"></th><th>Deposit date</th><th class="n">Orders</th><th class="hide-s">Customers</th><th class="n">Deposit</th><th>Status</th><th></th></tr></thead><tbody>${
+  ${VIS.length?`<div class="tw"><table><thead><tr><th class="ck"><input type="checkbox" id="all"${all?' checked':''} aria-label="Select all"></th><th>Deposit date</th><th class="n">Orders</th><th class="hide-s">Customers</th><th class="n">Deposit</th><th>Status</th><th></th></tr></thead><tbody>${
    VIS.map(g=>{const o=UI.open.has(g.id);return`<tr class="p${o?' open':''}" data-k="${esc(g.id)}"><td class="ck"><input type="checkbox" data-ck="${esc(g.id)}"${UI.sel.has(g.id)?' checked':''} aria-label="Select"></td>
-    <td><span class="chev">&rsaquo;</span> <b>${esc(g.date?fmtDate(g.date):'Upcoming')}</b></td><td class="n">${g.orders}</td><td class="cs hide-s">${esc(g.custs.slice(0,3).join(', '))}${g.custs.length>3?` +${g.custs.length-3}`:''}</td>
+    <td><span class="chev">&rsaquo;</span> <b>${esc(g.id=='other'?'Other payments':g.date?fmtDate(g.date):'Upcoming')}</b>${g.id=='other'?'<div class="cs" style="font-size:12px">COD, bank transfer and other gateways</div>':''}</td><td class="n">${g.orders}</td><td class="cs hide-s">${esc(g.custs.slice(0,3).join(', '))}${g.custs.length>3?` +${g.custs.length-3}`:''}</td>
     <td class="n"><b>${g.deposit!=null?money(g.deposit):money(g.net)}</b></td><td>${stBadge(g)}</td>
-    <td class="n"><button class="ghost" data-c="${esc(g.id)}" title="CSV for this deposit">CSV</button><button class="ghost" data-pdf="${esc(g.id)}" title="PDF for this deposit">PDF</button></td></tr>${o?`<tr class="det"><td colspan="7">${blend(g)}</td></tr>`:''}`}).join('')}</tbody></table>
+    <td class="n"><button class="ghost" data-c="${esc(g.id)}" title="CSV for this deposit">CSV</button><button class="ghost" data-pdf="${esc(g.id)}" title="PDF for this deposit">PDF</button></td></tr>${o?`<tr class="det"><td colspan="7">${blend(g)}</td></tr>`:''}`}).join('')}</tbody></table></div>
    <div class="foot">${nf(VIS.length)} ${unit} · ${money(dep)}${diff?` · <span class="bad">${diff} with a difference</span>`:VIS.some(g=>g.match=='match')?' · all matched':''} · Click a row to see its orders and customers.</div>`
   :`<div class="empty">No deposits in this date range.</div>`}</div>`;
  if(keepQ){const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
@@ -239,8 +264,8 @@ function render(){const v=$('#view');
 const pick=()=>UI.sel.size?VIS.filter(g=>UI.sel.has(g.id)):VIS;
 function dlBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 const fname=G=>G.length==1?`deposit-${G[0].date||'upcoming'}`:(()=>{const b=bounds();return`deposits-${b.f||'all'}-to-${b.to}`})();
-const COLS=['Deposit date','Deposit status','Bank deposit','Order #','Customer name','Customer ID','Company name','Email','Credit card type','Transaction','Transaction date','Gross payment','Refunded payment','Charge','Processing fee','Net payment','Order ID'];
-function csvRows(G){return G.flatMap(g=>g.rows.map(r=>[g.date,PST[g.status]||g.status,g.deposit??'',r.order,r.customer||r.label,r.custId,r.company,r.email,r.card,r.label||'Charge',fmtDT(r.date),r.gross,r.refunded,r.amount,-r.fee,r.net,r.orderId]))}
+const COLS=['Deposit date','Deposit status','Bank deposit','Order #','Customer name','Customer ID','Company name','Email','Payment method','Card brand','Card ending','Wallet','Card BIN (identifies issuing bank)','Transaction','Transaction date','Gross payment','Refunded payment','Charge','Processing fee','Net payment','Order ID'];
+function csvRows(G){return G.flatMap(g=>g.rows.map(r=>[g.date,PST[g.status]||g.status,g.deposit??'',r.order,r.customer||r.label,r.custId,r.company,r.email,r.method,r.card,r.last4,r.wallet,r.bin,r.label||'Charge',fmtDT(r.date),r.gross,r.refunded,r.amount,-r.fee,r.net,r.orderId]))}
 function dlCSV(G){if(!G.length)return toast('Nothing to download');const q=v=>{v=v??'';v=typeof v=='number'?v.toFixed(2):String(v);return/[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
  const c=[COLS,...csvRows(G)].map(r=>r.map(q).join(',')).join('\n');dlBlob(new Blob(['﻿'+c],{type:'text/csv'}),fname(G)+'.csv');toast('Downloading CSV')}
 const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load the PDF library. Check that the vendor folder is uploaded.'));document.head.appendChild(s)});
@@ -253,15 +278,15 @@ async function dlPDF(G){if(!G.length)return toast('Nothing to download');
    doc.text('Bank deposit reconciliation',W-36,44,{align:'right'});doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(90);
    doc.text(pt(`Deposit date: ${g.date?fmtDate(g.date):'Upcoming'}   ·   Status: ${PST[g.status]||g.status}${g.num?`   ·   Payout #${g.num}`:''}`),36,62);
    doc.text(pt(`${g.orders} orders · ${g.custs.length} customers`),W-36,62,{align:'right'});
-   const body=g.rows.map(r=>[r.order||'-',(r.customer||r.label||'-')+(r.customer&&r.label?` (${r.label})`:''),r.custId,r.company,r.card,pm(r.amount),r.fee?pm(-r.fee):pm(0),pm(r.net)].map(pt));
+   const body=g.rows.map(r=>[r.order||'-',(r.customer||r.label||'-')+(r.customer&&r.label?` (${r.label})`:''),r.custId,r.company,r.method,r.last4?`${r.card} ending ${r.last4}`:r.card,pm(r.amount),r.fee?pm(-r.fee):pm(0),pm(r.net)].map(pt));
    const tot=[['Total charges & tax',pm(g.charge),'',''],['Processing fees','',pm(-g.fee),''],['NET BANK DEPOSIT','','',pm(g.net)]];
    if(g.deposit!=null)tot.push(['Bank deposit per Shopify','','',pm(g.deposit)],['Difference','','',pm(g.deposit-g.net)]);
    doc.autoTable({startY:76,margin:{left:36,right:36},theme:'plain',styles:{fontSize:9,cellPadding:5,textColor:30},headStyles:{fillColor:[24,48,84],textColor:255,fontStyle:'bold'},alternateRowStyles:{fillColor:[248,248,248]},
-    head:[['Order #','Customer / Transaction','Customer ID','Company','Card','Charge','Processing fee','Net']],body,
-    foot:tot.map(([l,a,b,c])=>[{content:l,colSpan:5,styles:{halign:'right'}},a,b,c]),footStyles:{fillColor:[255,255,255],textColor:30,fontStyle:'normal'},showFoot:'lastPage',
-    columnStyles:{5:{halign:'right'},6:{halign:'right'},7:{halign:'right'}},
-    didParseCell:d=>{if(d.column.index>4)d.cell.styles.halign='right';if(d.section=='foot'&&d.row.index==2){d.cell.styles.fontStyle='bold';d.cell.styles.fillColor=[221,235,247]}
-     if(d.section=='body'&&d.column.index>4&&String(d.cell.raw).trim().startsWith('-'))d.cell.styles.textColor=[199,10,36]}})});
+    head:[['Order #','Customer / Transaction','Customer ID','Company','Payment','Card','Charge','Processing fee','Net']],body,
+    foot:tot.map(([l,a,b,c])=>[{content:l,colSpan:6,styles:{halign:'right'}},a,b,c]),footStyles:{fillColor:[255,255,255],textColor:30,fontStyle:'normal'},showFoot:'lastPage',
+    columnStyles:{6:{halign:'right'},7:{halign:'right'},8:{halign:'right'}},
+    didParseCell:d=>{if(d.column.index>5)d.cell.styles.halign='right';if(d.section=='foot'&&d.row.index==2){d.cell.styles.fontStyle='bold';d.cell.styles.fillColor=[221,235,247]}
+     if(d.section=='body'&&d.column.index>5&&String(d.cell.raw).trim().startsWith('-'))d.cell.styles.textColor=[199,10,36]}})});
   doc.save(fname(G)+'.pdf')}catch(e){toast(e.message||String(e))}}
 
 /* ---------- events ---------- */
@@ -273,6 +298,7 @@ document.addEventListener('keydown',e=>{if(e.key=='Escape'&&!$('#pop').hidden)to
 $('#refresh').onclick=e=>sync(e.shiftKey);
 let tmr;$('#view').addEventListener('input',e=>{if(e.target.id!='q')return;UI.q=e.target.value;clearTimeout(tmr);tmr=setTimeout(render,200)});
 $('#view').addEventListener('click',e=>{const t=e.target.closest('button,input')||e.target,ds=t.dataset||{};const byId=id=>VIS.find(g=>g.id==id);
+ if(ds.f!=null&&t.closest('.stat,.chip')){UI.f=UI.f==ds.f?'':ds.f;return render()}
  if(t.id=='all'){VIS.forEach(g=>t.checked?UI.sel.add(g.id):UI.sel.delete(g.id));return render()}
  if(ds.ck!=null){t.checked?UI.sel.add(ds.ck):UI.sel.delete(ds.ck);return render()}
  if(ds.c)return dlCSV([byId(ds.c)].filter(Boolean));if(ds.pdf)return dlPDF([byId(ds.pdf)].filter(Boolean));
@@ -291,7 +317,8 @@ function demo(){let seed=7;const r=()=>(seed=(seed*16807)%2147483647)/2147483647
  for(let d=95;d>=0;d--){const day=addDays(now,-d);if(day.getDay()==0)continue;const cnt=Math.floor(r()*4);
   for(let k=0;k<cnt;k++){const c=pick(custs);const t=new Date(day);t.setHours(9+Math.floor(r()*9),Math.floor(r()*60));if(t>now)continue;
    const total=+(r()<0.3?2500+r()*2500:80+r()*900).toFixed(2);const id=String(5500000000+no),name='#'+no;const card=pick(cards);
-   D.orders.set(id,{id,name,created:t.toISOString(),cancelled:false,total,gateway:'Shopify Payments',card,custId:c.id,customer:c.name,email:c.name.toLowerCase().replace(' ','.')+'@example.com',company:c.co,txs:[]});
+   const other=r()<0.12?pick(['Cash on Delivery (COD)','Bank Deposit']):'';const wal=!other&&r()<0.2?pick(['apple_pay','google_pay']):'';
+   D.orders.set(id,{id,name,created:t.toISOString(),cancelled:false,total,gateway:other||'Shopify Payments',card:other?'':card,method:other?(other[0]=='C'?'Cash on delivery':'Bank transfer'):wal?cardName(wal):'Credit / debit card',last4:other?'':String(1000+Math.floor(r()*9000)),wallet:wal?cardName(wal):'',bin:other?'':String(400000+Math.floor(r()*99999)),custId:c.id,customer:c.name,email:c.name.toLowerCase().replace(' ','.')+'@example.com',company:c.co,txs:other?[{id:'o'+no,kind:'sale',date:t.toISOString(),amount:total,gateway:other.includes('COD')?'Cash on Delivery (COD)':'bank_deposit'}]:[]});if(other){no++;continue}
    const pd=addDays(t,2+(t.getDay()==5?2:t.getDay()==6?1:0));const pid='p'+ymd(pd);const fee=+(total*0.029+0.3).toFixed(2);
    D.txns.set('t'+no,{id:'t'+no,date:t.toISOString(),type:'charge',amount:total,fee,net:+(total-fee).toFixed(2),orderName:name,payoutId:pid});
    if(r()<0.06){const a=+(total*0.07).toFixed(2);D.txns.set('x'+no,{id:'x'+no,date:t.toISOString(),type:'marketplace_facilitator_tax',amount:-a,fee:0,net:-a,orderName:name,payoutId:pid})}
