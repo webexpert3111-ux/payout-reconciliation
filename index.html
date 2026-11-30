@@ -44,8 +44,18 @@ select,input[type=search],input[type=date]{min-height:36px;padding:0 10px;border
 .range{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}.range select{width:auto}.range input{width:150px}.dl{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--mut)}
 .card{background:var(--card);border-radius:12px;box-shadow:0 1px 0 rgba(0,0,0,.07),0 0 0 1px rgba(0,0,0,.04);padding:16px}
 .grid{display:grid;gap:14px}
-.kpis{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
-.kpi .l{color:var(--mut);font-size:13px}.kpi .v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;margin:2px 0}
+.kpis{grid-template-columns:repeat(8,minmax(0,1fr));gap:10px}
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:560px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{padding:12px;cursor:pointer;transition:box-shadow .15s}.kpi:hover,.kpi:focus-visible{box-shadow:0 0 0 2px var(--blue2);outline:none}
+.kpi .l{color:var(--mut);font-size:12.5px;display:flex;justify-content:space-between;gap:4px}.kpi .l i{font-style:normal;color:var(--blue)}
+.kpi .v{font-size:clamp(16px,1.45vw,20px);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;margin:2px 0;overflow:hidden;text-overflow:ellipsis}
+.kpi .delta{font-size:11.5px;display:block}
+.drill{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#eaf4ff;color:#00408f;border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:13px}
+td.ck,th.ck{width:34px;padding-right:0}td.ck input,th.ck input{width:16px;height:16px;cursor:pointer;vertical-align:middle}
+.selbar{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;margin-right:8px}.selbar b{color:var(--ink)}
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px 12px;margin:6px 0 14px}.cols label{display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer}.cols input{width:16px;height:16px}
+.rep h2{margin-bottom:4px}.rep p.muted{margin:0 0 12px;font-size:13px}
 .delta{font-size:12px;font-weight:600}.up{color:var(--green)}.down{color:var(--red)}.flat{color:var(--mut)}
 .two{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.half{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:900px){.two,.half{grid-template-columns:minmax(0,1fr)}}
@@ -124,6 +134,7 @@ tr.det>td{padding:8px 8px 8px 28px;background:var(--soft)}tr.det table{backgroun
       <button data-t="products">Products</button>
       <button data-t="orders">Orders</button>
       <button data-t="customers">Customers</button>
+      <button data-t="reports">Reports</button>
     </nav>
     <div class="range">
       <select id="range" aria-label="Date range">
@@ -181,7 +192,10 @@ const region=o=>REG[o.cc]||'Other';
 
 /* ---------- state ---------- */
 const D={orders:new Map(),txns:new Map(),payouts:new Map(),lastSync:null,shop:'',shopName:'',images:{},noPayments:'',warn:''};
-const UI={tab:'dash',range:'30',from:'',to:'',limit:Infinity,open:new Set(),metric:'revenue',f:{payouts:{},txns:{},orders:{},products:{sort:'a',by:'a'},customers:{sort:'spent',show:'all'}}};
+const FDEF={payouts:()=>({}),txns:()=>({}),orders:()=>({}),products:()=>({sort:'a',by:'a'}),customers:()=>({sort:'spent',show:'all'})};
+const UI={tab:'dash',range:'30',from:'',to:'',limit:Infinity,open:new Set(),metric:'revenue',drill:null,rep:null,
+ sel:{payouts:new Set(),txns:new Set(),orders:new Set(),products:new Set(),customers:new Set()},
+ f:{payouts:{},txns:{},orders:{},products:{sort:'a',by:'a'},customers:{sort:'spent',show:'all'}}};
 let syncing=false,syncErr='',progMsg='';
 
 /* ---------- storage (IndexedDB cache, so the app does not reload everything each time) ---------- */
@@ -189,8 +203,8 @@ const DB={o(){return new Promise((res,rej)=>{const r=indexedDB.open('payout-reco
  async get(k){try{const db=await this.o();return await new Promise(res=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res()})}catch(e){return}},
  async set(k,v){try{const db=await this.o();await new Promise(res=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=res})}catch(e){}}};
 const key=()=>'data:'+(D.shop||'demo');
-const save=()=>DB.set(key(),{v:2,shopInfo:D.shopInfo,orders:[...D.orders.values()],txns:[...D.txns.values()],payouts:[...D.payouts.values()],lastSync:D.lastSync,images:D.images,cur:CUR,shopName:D.shopName});
-async function load(){const d=await DB.get(key());if(!d||d.v!==2)return false;D.shopInfo=d.shopInfo||null;D.orders=new Map(d.orders.map(o=>[o.id,o]));D.txns=new Map(d.txns.map(t=>[t.id,t]));D.payouts=new Map(d.payouts.map(p=>[p.id,p]));D.lastSync=d.lastSync;D.images=d.images||{};CUR=d.cur||CUR;D.shopName=d.shopName||'';return true}
+const save=()=>DB.set(key(),{v:3,shopInfo:D.shopInfo,orders:[...D.orders.values()],txns:[...D.txns.values()],payouts:[...D.payouts.values()],lastSync:D.lastSync,images:D.images,cur:CUR,shopName:D.shopName});
+async function load(){const d=await DB.get(key());if(!d||d.v!==3)return false;D.shopInfo=d.shopInfo||null;D.orders=new Map(d.orders.map(o=>[o.id,o]));D.txns=new Map(d.txns.map(t=>[t.id,t]));D.payouts=new Map(d.payouts.map(p=>[p.id,p]));D.lastSync=d.lastSync;D.images=d.images||{};CUR=d.cur||CUR;D.shopName=d.shopName||'';return true}
 
 /* ---------- Shopify Admin GraphQL (Direct API access, no backend) ---------- */
 async function gql(query,variables){
@@ -223,7 +237,7 @@ const Q_ORDERS=`query($after:String,$q:String,$n:Int!){orders(first:$n,after:$af
  billingAddress{name company address1 address2 city province zip country countryCodeV2 phone}
  shippingAddress{name company address1 address2 city province zip country countryCodeV2}
  purchasingEntity{...on PurchasingCompany{company{name}}}
- transactions(first:3){kind status paymentDetails{...on CardPaymentDetails{company}}}
+ transactions(first:10){id kind status processedAt createdAt gateway amountSet{shopMoney{amount}} paymentDetails{...on CardPaymentDetails{company}}}
  lineItems(first:10){nodes{title variantTitle sku quantity product{id} originalTotalSet{shopMoney{amount}}}}}}}`;
 const Q_PAYOUTS=`query($after:String,$q:String,$n:Int!){shopifyPaymentsAccount{payouts(first:$n,after:$after,query:$q,sortKey:ISSUED_AT,reverse:true){pageInfo{hasNextPage endCursor}nodes{id legacyResourceId issuedAt status net{amount currencyCode}}}}}`;
 const Q_TXNS=`query($after:String,$q:String,$n:Int!){shopifyPaymentsAccount{balanceTransactions(first:$n,after:$after,query:$q,hideTransfers:true,sortKey:PROCESSED_AT,reverse:true){pageInfo{hasNextPage endCursor}nodes{
@@ -239,6 +253,7 @@ function normOrder(n){const addr=n.shippingAddress||n.billingAddress||{};const c
   custId:n.customer?.legacyResourceId?String(n.customer.legacyResourceId):'',customer:n.customer?.displayName||n.billingAddress?.name||'',email:(n.customer?.email||'').toLowerCase(),
   company:n.purchasingEntity?.company?.name||n.billingAddress?.company||'',country:addr.country||'',cc:addr.countryCodeV2||'',city:addr.city||'',
   sub:M$(n.subtotalPriceSet),ship:M$(n.totalShippingPriceSet),tax:M$(n.totalTaxSet),disc:M$(n.totalDiscountsSet),bill:AD(n.billingAddress),shipTo:AD(n.shippingAddress),
+  txs:(n.transactions||[]).filter(t=>t.status=='SUCCESS'&&/^(SALE|CAPTURE|REFUND)$/.test(t.kind||'')).map(t=>({id:String(t.id||'').split('/').pop(),kind:t.kind.toLowerCase(),date:t.processedAt||t.createdAt,amount:+(t.amountSet?.shopMoney?.amount||0),gateway:t.gateway||''})),
   items:(n.lineItems?.nodes||[]).map(l=>({t:l.title,v:l.variantTitle&&l.variantTitle!='Default Title'?l.variantTitle:'',sku:l.sku||'',q:l.quantity,a:+(l.originalTotalSet?.shopMoney?.amount||0),p:l.product?.id||''}))}}
 const normTxn=t=>({id:t.id,date:t.transactionDate,type:(t.type||'').toLowerCase(),src:(t.sourceType||'').toLowerCase(),test:!!t.test,amount:+t.amount.amount,fee:+t.fee.amount,net:+t.net.amount,
  orderName:t.associatedOrder?.name||'',payoutId:t.associatedPayout?.id||'',payoutStatus:(t.associatedPayout?.status||'').toLowerCase()});
@@ -308,12 +323,17 @@ function series(os,b){const days=[];const start=b.f||(os.length?os.reduce((m,o)=
 /* ---------- joined rows ---------- */
 let OIDX=null;
 function orderByName(name){if(!OIDX){OIDX=new Map();for(const o of D.orders.values())OIDX.set(nk(o.name),o)}return OIDX.get(nk(name))}
-function txRows(){return[...D.txns.values()].map(t=>{const o=t.orderName?orderByName(t.orderName):null;const p=D.payouts.get(t.payoutId);const isR=t.type.includes('refund');
- return{...t,order:t.orderName,orderId:o?.id||'',customer:o?.customer||'',custId:o?.custId||'',email:o?.email||'',company:o?.company||'',country:o?.country||'',card:o?.card||o?.gateway||'',
-  linked:!!o,gross:!isR&&t.amount>0?t.amount:0,refundedAmt:isR?Math.abs(t.amount):0,payoutDate:p?ld(p.date):'',pStatus:p?.status||t.payoutStatus||''}})}
+/* When Shopify Payments is not active there are no payout transactions, so the order payments recorded on each order are used instead (fb = fallback, never part of a payout) */
+const FALLBACK=()=>!D.txns.size&&!!D.noPayments;
+function baseTxns(){if(!FALLBACK())return[...D.txns.values()];const out=[];
+ for(const o of D.orders.values())for(const t of(o.txs||[])){const a=t.kind=='refund'?-Math.abs(t.amount):t.amount;out.push({id:'o'+o.id+'-'+t.id,date:t.date,type:t.kind,src:t.kind,test:false,amount:a,fee:0,net:a,orderName:o.name,payoutId:'',payoutStatus:'',fb:true,gw:t.gateway})}
+ return out}
+function txRows(){return baseTxns().map(t=>{const o=t.orderName?orderByName(t.orderName):null;const p=D.payouts.get(t.payoutId);const isR=t.type.includes('refund');
+ return{...t,order:t.orderName,orderId:o?.id||'',customer:o?.customer||'',custId:o?.custId||'',email:o?.email||'',company:o?.company||'',country:o?.country||'',card:o?.card||t.gw||o?.gateway||'',
+  linked:!!o,gross:!isR&&t.amount>0?t.amount:0,refundedAmt:isR?Math.abs(t.amount):0,payoutDate:p?ld(p.date):'',deposit:p?p.net:'',pStatus:p?.status||t.payoutStatus||(t.fb?'no payout':'')}})}
 function payoutGroups(R){const m=new Map();
  for(const p of D.payouts.values())m.set(p.id,{id:p.id,num:p.num,date:ld(p.date),status:p.status,deposit:p.net,rows:[],gross:0,ref:0,fee:0,net:0,cs:new Set()});
- for(const r of R){let g=m.get(r.payoutId);if(!g){g={id:r.payoutId||'none',num:'',date:'',status:r.payoutStatus||'pending',deposit:null,rows:[],gross:0,ref:0,fee:0,net:0,cs:new Set()};m.set(g.id,g)}
+ for(const r of R){if(r.fb)continue;let g=m.get(r.payoutId);if(!g){g={id:r.payoutId||'none',num:'',date:'',status:r.payoutStatus||'pending',deposit:null,rows:[],gross:0,ref:0,fee:0,net:0,cs:new Set()};m.set(g.id,g)}
   g.rows.push(r);g.gross+=r.gross;g.ref+=r.refundedAmt;g.fee+=r.fee;g.net+=r.net;if(r.customer||r.order)g.cs.add(r.customer||r.order)}
  for(const g of m.values()){g.match=g.deposit==null||!g.rows.length?'unv':Math.abs(g.deposit-g.net)<0.01?'match':'mismatch'}
  return[...m.values()].sort((a,b)=>(b.date||'9999').localeCompare(a.date||'9999'))}
@@ -340,46 +360,60 @@ const uniq=a=>[...new Set(a.filter(Boolean))].sort();
 const search=(ph,f)=>`<label class="q">Search<input type="search" data-f="q" placeholder="${ph}" value="${esc(f.q||'')}"></label>`;
 
 /* ---------- render ---------- */
-let VIEW=[],BULK=[];
+let VIEW=[],BULK=[],ROWMAP=new Map();
+const ckTd=k=>`<td class="ck"><input type="checkbox" data-ck="${esc(k)}"${UI.sel[UI.tab].has(k)?' checked':''} aria-label="Select row"></td>`;
+const ckTh=keys=>`<th class="ck"><input type="checkbox" data-ckall="1"${keys.length&&keys.every(k=>UI.sel[UI.tab].has(k))?' checked':''} aria-label="Select all"></th>`;
+const rangeText=()=>{const b=bounds();return`${b.f?fmtDate(b.f):'the start'} to ${fmtDate(b.to)}`};
 function render(keep){OIDX=null;LD.size>50000&&LD.clear();
  const v=$('#view');if(!D.lastSync&&syncing){v.innerHTML=`<div class="loading">Loading all store data for the first time. This can take a few minutes. After this, only new and changed data is loaded.<div class="prog"><i></i></div><div id="progText">${esc(progMsg)}</div></div>`;return}
+ $('.range').style.visibility=UI.tab=='reports'?'hidden':'';
  if(UI.tab=='dash')return renderDash();
+ if(UI.tab=='reports')return renderReports();
  const R=txRows();
- if(!keep)v.innerHTML=`<div class="card"><div class="filters" id="filters"></div><div class="meta"><span id="meta"></span><span><button id="bulk" hidden>Download receipts (PDF)</button> <button id="exp" class="pri">Export CSV</button> <button id="copy">Copy</button></span></div><div class="tbl"><table id="tbl"></table></div><button class="more" id="more" hidden>Show more</button></div>`;
+ if(!keep)v.innerHTML=`${UI.drill&&UI.drill.tab==UI.tab?`<div class="drill"><button class="mini" id="back">&larr; Dashboard</button><span>Showing <b>${esc(UI.drill.label)}</b> from ${esc(rangeText())}. Change the From / To dates above to see another period.</span></div>`:''}<div class="card"><div class="filters" id="filters"></div><div class="meta"><span id="meta"></span><span><span class="selbar" id="selbar"></span><button id="bulk" hidden>Download all receipts (PDF)</button> <button id="exp" class="pri">Export CSV</button> <button id="copy">Copy</button></span></div><div class="tbl"><table id="tbl"></table></div><button class="more" id="more" hidden>Show more</button></div>`;
+ ROWMAP=new Map();
  const f=UI.f[UI.tab],b=bounds();let html='',count=0,meta='';
+ const fbNote=FALLBACK()?' · Shopify Payments is not active on this store, so there are no bank payouts. The order payments recorded in Shopify are shown in the Transactions tab.':'';
  if(UI.tab=='payouts'){
   const G=payoutGroups(R);
-  if(!keep)$('#filters').innerHTML=search('Payout date, amount, customer, order...',f)+sel('status','Payout status',[['','All'],...uniq(G.map(g=>g.status)).map(s=>[s,s])],f.status)+sel('match','Deposit match',[['','All'],['match','Match'],['mismatch','Mismatch'],['unv','Not verified']],f.match);
-  const L=G.filter(g=>(!f.status||g.status==f.status)&&(!f.match||g.match==f.match)&&(g.date?inB(g.date,b)||g.status=='scheduled'||g.status=='in_transit':true)&&
+  if(!keep)$('#filters').innerHTML=search('Payout date, amount, customer, order...',f)+sel('status','Payout status',[['','All'],['upcoming','Upcoming (scheduled / in transit)'],...uniq(G.map(g=>g.status)).map(s=>[s,s])],f.status)+sel('match','Deposit match',[['','All'],['match','Match'],['mismatch','Mismatch'],['unv','Not verified']],f.match);
+  const isUp=g=>g.status=='scheduled'||g.status=='in_transit'||!g.date;
+  const L=G.filter(g=>(!f.status||(f.status=='upcoming'?isUp(g):g.status==f.status))&&(!f.match||g.match==f.match)&&(g.date?inB(g.date,b)||g.status=='scheduled'||g.status=='in_transit':true)&&
    (!f.q||g.date.includes(f.q)||qMatch({deposit:g.deposit??0,net:g.net},f.q,'amount','txns')||Math.abs((g.deposit??-1)-Math.abs(num(f.q)))<0.005||g.rows.some(r=>qMatch(r,f.q,'all','txns'))));
-  L.forEach(g=>g.date||(g.date=''));
   count=L.length;
-  VIEW=L.flatMap(g=>(g.rows.length?g.rows:[{}]).map(r=>({'Payout date':g.date||'Upcoming','Payout status':g.status,'Bank deposit':g.deposit??'','Match':g.match,'Order':r.order||'','Order ID':r.orderId||'','Customer':r.customer||'','Customer ID':r.custId||'','Email':r.email||'','Company':r.company||'','Country':r.country||'','Card type':r.card||'','Type':r.type||'','Gross':r.gross??'','Refunded':r.refundedAmt??'','Fee':r.fee??'','Net':r.net??''})));
+  const gv=g=>(g.rows.length?g.rows:[{}]).map(r=>({'Payout date':g.date||'Upcoming','Payout status':g.status,'Bank deposit':g.deposit??'','Match':g.match,'Order':r.order||'','Order ID':r.orderId||'','Customer':r.customer||'','Customer ID':r.custId||'','Email':r.email||'','Company':r.company||'','Country':r.country||'','Card type':r.card||'','Type':r.type||'','Gross':r.gross??'','Refunded':r.refundedAmt??'','Fee':r.fee??'','Net':r.net??''}));
+  VIEW=[];L.forEach(g=>{const rows=gv(g);VIEW.push(...rows);ROWMAP.set(g.id,{rows,orders:g.rows.map(r=>r.orderId).filter(Boolean)})});
   const tag=m=>m=='match'?'<span class="tag t-g">Match</span>':m=='mismatch'?'<span class="tag t-r" title="The transactions total does not equal the deposit. Some transactions may not be loaded yet, or there is a reserve or adjustment.">Mismatch</span>':'<span class="tag t-a">Not verified</span>';
   const st=s=>`<span class="tag ${s=='paid'?'t-g':s=='in_transit'||s=='scheduled'?'t-b':s=='failed'||s=='canceled'?'t-r':''}">${esc(s.replace('_',' ')||'-')}</span>`;
-  html=`<thead><tr><th>Payout date</th><th>Status</th><th class="n">Txns</th><th>Customers</th><th class="n">Gross</th><th class="n">Refunds</th><th class="n">Fees</th><th class="n">Net of txns</th><th class="n">Bank deposit</th><th>Match</th></tr></thead><tbody>${
-   L.slice(0,UI.limit).map(g=>{const nm=[...g.cs];const open=UI.open.has(g.id);return`<tr class="p" data-k="${esc(g.id)}"><td><b>${open?'▾':'▸'} ${esc(g.date?fmtDate(g.date):'Upcoming')}</b></td><td>${st(g.status)}</td><td class="n">${g.rows.length}</td><td>${esc(nm.slice(0,3).join(', '))}${nm.length>3?` <span class="muted">+${nm.length-3}</span>`:''}</td><td class="n">${money(g.gross)}</td><td class="n">${money(g.ref)}</td><td class="n">${money(g.fee)}</td><td class="n">${money(g.net)}</td><td class="n"><b>${g.deposit==null?'-':money(g.deposit)}</b></td><td>${tag(g.match)}</td></tr>${open?`<tr class="det"><td colspan="10">${detail(g)}</td></tr>`:''}`}).join('')}</tbody>`;
-  meta=`${nf(count)} payouts. Click any payout to see its customers and orders.`}
+  html=`<thead><tr>${ckTh(L.map(g=>g.id))}<th>Payout date</th><th>Status</th><th class="n">Txns</th><th>Customers</th><th class="n">Gross</th><th class="n">Refunds</th><th class="n">Fees</th><th class="n">Net of txns</th><th class="n">Bank deposit</th><th>Match</th></tr></thead><tbody>${
+   L.slice(0,UI.limit).map(g=>{const nm=[...g.cs];const open=UI.open.has(g.id);return`<tr class="p" data-k="${esc(g.id)}">${ckTd(g.id)}<td><b>${open?'▾':'▸'} ${esc(g.date?fmtDate(g.date):'Upcoming')}</b></td><td>${st(g.status)}</td><td class="n">${g.rows.length}</td><td>${esc(nm.slice(0,3).join(', '))}${nm.length>3?` <span class="muted">+${nm.length-3}</span>`:''}</td><td class="n">${money(g.gross)}</td><td class="n">${money(g.ref)}</td><td class="n">${money(g.fee)}</td><td class="n">${money(g.net)}</td><td class="n"><b>${g.deposit==null?'-':money(g.deposit)}</b></td><td>${tag(g.match)}</td></tr>${open?`<tr class="det"><td colspan="11">${detail(g)}</td></tr>`:''}`}).join('')}${
+   count?`<tr class="tot"><td colspan="5">Total (${nf(count)} payouts)</td><td class="n">${money(L.reduce((a,g)=>a+g.gross,0))}</td><td class="n">${money(L.reduce((a,g)=>a+g.ref,0))}</td><td class="n">${money(L.reduce((a,g)=>a+g.fee,0))}</td><td class="n">${money(L.reduce((a,g)=>a+g.net,0))}</td><td class="n">${money(L.reduce((a,g)=>a+(g.deposit||0),0))}</td><td></td></tr>`:''}</tbody>`;
+  meta=`${nf(count)} payouts. Click any payout to see its customers and orders.${fbNote}`}
  else if(UI.tab=='txns'){
   if(!keep)$('#filters').innerHTML=search('Order, name, ID, email, amount...',f)+sel('field','Search in',Object.entries(FIELDS.txns),f.field)+sel('type','Type',[['','All'],...uniq(R.map(r=>r.type)).map(s=>[s,s])],f.type)+
    sel('card','Card type',[['','All'],...uniq(R.map(r=>r.card)).map(s=>[s,s])],f.card)+sel('pst','Payout status',[['','All'],...uniq(R.map(r=>r.pStatus)).map(s=>[s,s])],f.pst)+sel('link','Order found',[['','All'],['y','Yes'],['n','No']],f.link);
   const L=R.filter(r=>inB(ld(r.date),b)&&qMatch(r,f.q,f.field,'txns')&&(!f.type||r.type==f.type)&&(!f.card||r.card==f.card)&&(!f.pst||r.pStatus==f.pst)&&(!f.link||(f.link=='y')==r.linked)).sort((a,b)=>b.date.localeCompare(a.date));
   count=L.length;const s=k=>L.reduce((a,r)=>a+r[k],0);
-  VIEW=L.map(r=>({'Transaction date':fmtDT(r.date),'Payout date':r.payoutDate,'Payout status':r.pStatus,'Type':r.type,'Order':r.order,'Order ID':r.orderId,'Customer':r.customer,'Customer ID':r.custId,'Email':r.email,'Company':r.company,'Country':r.country,'Card type':r.card,'Gross':r.gross,'Refunded':r.refundedAmt,'Fee':r.fee,'Net':r.net}));
-  html=`<thead><tr><th>Date</th><th>Type</th><th>Order</th><th>Customer</th><th>Customer ID</th><th>Company</th><th>Card</th><th>Payout</th><th class="n">Gross</th><th class="n">Refunded</th><th class="n">Fee</th><th class="n">Net</th></tr></thead><tbody>${
-   L.slice(0,UI.limit).map(r=>`<tr><td>${esc(fmtDT(r.date))}</td><td>${esc(r.type)}</td><td><b>${esc(r.order)||'-'}</b></td><td${r.linked||!r.order?'':' class="miss"'}>${esc(r.customer)||(r.order?'Order not loaded':'-')}</td><td>${esc(r.custId)}</td><td>${esc(r.company)}</td><td>${esc(r.card)}</td><td>${esc(r.payoutDate?fmtDate(r.payoutDate):r.pStatus)}</td><td class="n">${money(r.gross)}</td><td class="n">${money(r.refundedAmt)}</td><td class="n">${money(r.fee)}</td><td class="n">${money(r.net)}</td></tr>`).join('')
-   }${count?`<tr class="tot"><td colspan="8">Total (${nf(count)})</td><td class="n">${money(s('gross'))}</td><td class="n">${money(s('refundedAmt'))}</td><td class="n">${money(s('fee'))}</td><td class="n">${money(s('net'))}</td></tr>`:''}</tbody>`;
-  meta=`${nf(count)} transactions`}
+  const tv=r=>({'Transaction date':fmtDT(r.date),'Pay date':r.payoutDate,'Pay amount':r.deposit,'Payout status':r.pStatus,'Type':r.type,'Order':r.order,'Order ID':r.orderId,'Customer':r.customer,'Customer ID':r.custId,'Email':r.email,'Company':r.company,'Country':r.country,'Card type':r.card,'Gross':r.gross,'Refunded':r.refundedAmt,'Fee':r.fee,'Net':r.net});
+  VIEW=L.map(r=>{const row=tv(r);ROWMAP.set(r.id,{rows:[row],orders:r.orderId?[r.orderId]:[]});return row});
+  html=`<thead><tr>${ckTh(L.map(r=>r.id))}<th>Date</th><th>Type</th><th>Order</th><th>Customer</th><th>Customer ID</th><th>Company</th><th>Card</th><th>Payout</th><th class="n">Gross</th><th class="n">Refunded</th><th class="n">Fee</th><th class="n">Net</th></tr></thead><tbody>${
+   L.slice(0,UI.limit).map(r=>`<tr>${ckTd(r.id)}<td>${esc(fmtDT(r.date))}</td><td>${esc(r.type)}</td><td><b>${esc(r.order)||'-'}</b>${r.orderId?` <button class="mini" data-rv="${esc(r.orderId)}">Receipt</button>`:''}</td><td${r.linked||!r.order?'':' class="miss"'}>${esc(r.customer)||(r.order?'Order not loaded':'-')}</td><td>${esc(r.custId)}</td><td>${esc(r.company)}</td><td>${esc(cardName(r.card))}</td><td>${r.fb?'<span class="muted">Not in a payout</span>':esc(r.payoutDate?fmtDate(r.payoutDate):r.pStatus)}</td><td class="n">${money(r.gross)}</td><td class="n">${money(r.refundedAmt)}</td><td class="n">${money(r.fee)}</td><td class="n">${money(r.net)}</td></tr>`).join('')
+   }${count?`<tr class="tot"><td colspan="9">Total (${nf(count)})</td><td class="n">${money(s('gross'))}</td><td class="n">${money(s('refundedAmt'))}</td><td class="n">${money(s('fee'))}</td><td class="n">${money(s('net'))}</td></tr>`:''}</tbody>`;
+  meta=`${nf(count)} transactions${FALLBACK()?' · Shopify Payments is not active, so these are the order payments recorded in Shopify. They are not part of any bank payout.':''}`}
  else if(UI.tab=='orders'){
-  const pays=new Map();for(const r of R){if(!r.order)continue;const k=nk(r.order);if(!pays.has(k))pays.set(k,new Set());pays.get(k).add(r.payoutDate?fmtDate(r.payoutDate):'Upcoming')}
+  const pays=new Map();for(const r of R){if(!r.order||r.fb)continue;const k=nk(r.order);if(!pays.has(k))pays.set(k,new Set());pays.get(k).add(r.payoutDate?fmtDate(r.payoutDate):'Upcoming')}
   const all=[...D.orders.values()];
   if(!keep)$('#filters').innerHTML=search('Order, name, ID, email, product, amount...',f)+sel('field','Search in',Object.entries(FIELDS.orders),f.field)+sel('region','Region',[['','All regions'],...REGIONS.map(r=>[r,r])],f.region)+sel('country','Country',[['','All'],...uniq(all.map(o=>o.country)).map(s=>[s,s])],f.country)+
-   sel('fin','Payment status',[['','All'],...uniq(all.map(o=>o.fin)).map(s=>[s,s])],f.fin)+sel('ful','Fulfillment',[['','All'],...uniq(all.map(o=>o.ful)).map(s=>[s,s])],f.ful)+sel('paid','Payout',[['','All'],['paid','In a payout'],['none','Not in any payout']],f.paid);
-  const L=all.filter(o=>inB(ld(o.created),b)&&qMatch(o,f.q,f.field,'orders')&&(!f.region||region(o)==f.region)&&(!f.country||o.country==f.country)&&(!f.fin||o.fin==f.fin)&&(!f.ful||o.ful==f.ful)&&(!f.paid||(f.paid=='paid')==pays.has(nk(o.name)))).sort((a,b)=>b.created.localeCompare(a.created));
+   sel('fin','Payment status',[['','All'],...uniq(all.map(o=>o.fin)).map(s=>[s,s])],f.fin)+sel('ful','Fulfillment',[['','All'],...uniq(all.map(o=>o.ful)).map(s=>[s,s])],f.ful)+sel('paid','Payout',[['','All'],['paid','In a payout'],['none','Not in any payout']],f.paid)+
+   sel('ref','Refunds',[['','All'],['y','Has a refund'],['n','No refund']],f.ref)+sel('cx','Cancelled',[['','Show all'],['n','Hide cancelled'],['y','Only cancelled']],f.cx);
+  const L=all.filter(o=>inB(ld(o.created),b)&&qMatch(o,f.q,f.field,'orders')&&(!f.region||region(o)==f.region)&&(!f.country||o.country==f.country)&&(!f.fin||o.fin==f.fin)&&(!f.ful||o.ful==f.ful)&&(!f.paid||(f.paid=='paid')==pays.has(nk(o.name)))
+   &&(!f.ref||(f.ref=='y')==(o.refunded>0))&&(!f.cx||(f.cx=='y')==o.cancelled)).sort((a,b)=>b.created.localeCompare(a.created));
   count=L.length;
-  VIEW=L.map(o=>({'Order':o.name,'Order ID':o.id,'Date':fmtDT(o.created),'Customer':o.customer,'Customer ID':o.custId,'Email':o.email,'Company':o.company,'Country':o.country,'City':o.city,'Items':o.items.map(i=>`${i.q} x ${i.t}`).join('; '),'Total':o.total,'Refunded':o.refunded,'Payment status':o.fin,'Fulfillment':o.ful,'Card type':o.card||o.gateway,'Payout date(s)':[...(pays.get(nk(o.name))||[])].join(' | '),'Cancelled':o.cancelled?'yes':''}));
-  html=`<thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Customer ID</th><th>Company</th><th>Country</th><th class="n">Items</th><th class="n">Total</th><th>Payment</th><th>Fulfillment</th><th>Payout</th><th>Receipt</th></tr></thead><tbody>${
-   L.slice(0,UI.limit).map(o=>{const ps=[...(pays.get(nk(o.name))||[])];return`<tr><td><b>${esc(o.name)}</b>${o.cancelled?' <span class="tag t-r">cancelled</span>':''}</td><td>${esc(fmtDT(o.created))}</td><td>${esc(o.customer)||'<span class="muted">Guest</span>'}</td><td>${esc(o.custId)}</td><td>${esc(o.company)}</td><td>${esc(o.country)}</td><td class="n">${o.items.reduce((a,i)=>a+i.q,0)}</td><td class="n">${money(o.total)}</td><td>${esc(o.fin)}</td><td>${esc(o.ful)}</td><td>${ps.length?esc(ps.join(', ')):'<span class="muted">Not in a payout</span>'}</td><td><button class="mini" data-rv="${esc(o.id)}">View</button> <button class="mini" data-rd="${esc(o.id)}">PDF</button></td></tr>`}).join('')}</tbody>`;
+  VIEW=L.map(o=>{const row={'Order':o.name,'Order ID':o.id,'Date':fmtDT(o.created),'Customer':o.customer,'Customer ID':o.custId,'Email':o.email,'Company':o.company,'Country':o.country,'City':o.city,'Items':o.items.map(i=>`${i.q} x ${i.t}`).join('; '),'Total':o.total,'Refunded':o.refunded,'Net':o.total-o.refunded,'Payment status':o.fin,'Fulfillment':o.ful,'Card type':cardName(o.card)||o.gateway,'Payout date(s)':[...(pays.get(nk(o.name))||[])].join(' | '),'Cancelled':o.cancelled?'yes':''};ROWMAP.set(o.id,{rows:[row],orders:[o.id]});return row});
+  const tt=L.reduce((a,o)=>a+o.total,0),tr=L.reduce((a,o)=>a+o.refunded,0);
+  html=`<thead><tr>${ckTh(L.map(o=>o.id))}<th>Order</th><th>Date</th><th>Customer</th><th>Customer ID</th><th>Company</th><th>Country</th><th class="n">Items</th><th class="n">Total</th><th>Payment</th><th>Fulfillment</th><th>Payout</th><th>Receipt</th></tr></thead><tbody>${
+   L.slice(0,UI.limit).map(o=>{const ps=[...(pays.get(nk(o.name))||[])];return`<tr>${ckTd(o.id)}<td><b>${esc(o.name)}</b>${o.cancelled?' <span class="tag t-r">cancelled</span>':''}</td><td>${esc(fmtDT(o.created))}</td><td>${esc(o.customer)||'<span class="muted">Guest</span>'}</td><td>${esc(o.custId)}</td><td>${esc(o.company)}</td><td>${esc(o.country)}</td><td class="n">${o.items.reduce((a,i)=>a+i.q,0)}</td><td class="n">${money(o.total)}${o.refunded?`<div class="muted">-${money(o.refunded)} refunded</div>`:''}</td><td>${esc(o.fin)}</td><td>${esc(o.ful)}</td><td>${ps.length?esc(ps.join(', ')):'<span class="muted">Not in a payout</span>'}</td><td><button class="mini" data-rv="${esc(o.id)}">View</button> <button class="mini" data-rd="${esc(o.id)}">PDF</button></td></tr>`}).join('')}${
+   count?`<tr class="tot"><td colspan="8">Total (${nf(count)} orders) · Refunded ${money(tr)} · Net ${money(tt-tr)}</td><td class="n">${money(tt)}</td><td colspan="4"></td></tr>`:''}</tbody>`;
   BULK=L.map(o=>o.id);
   meta=`${nf(count)} orders`}
  else if(UI.tab=='products'){
@@ -387,17 +421,17 @@ function render(keep){OIDX=null;LD.size>50000&&LD.clear();
   if(!keep)$('#filters').innerHTML=search('Product name or SKU...',f)+sel('region','Region',[['','All regions'],...REGIONS.map(r=>[r,r])],f.region)+sel('country','Country',[['','All'],...uniq(all.map(o=>o.country)).map(s=>[s,s])],f.country)+
    sel('by','Region columns show',[['a','Sales amount'],['q','Units sold']],f.by)+sel('sort','Sort by',[['a','Highest sales'],['q','Most units'],['ord','Most orders'],['t','Name A-Z']],f.sort);
   const os=all.filter(o=>(!f.region||region(o)==f.region)&&(!f.country||o.country==f.country));
-  const m=new Map();for(const o of os){const rg=region(o),ct=o.country||'Unknown';for(const i of o.items){let p=m.get(i.t);if(!p){p={t:i.t,p:i.p,sku:i.sku||'',q:0,a:0,ord:0,ra:{},rq:{},ca:{}};m.set(i.t,p)}
-   p.q+=i.q;p.a+=i.a;p.ord++;p.ra[rg]=(p.ra[rg]||0)+i.a;p.rq[rg]=(p.rq[rg]||0)+i.q;p.ca[ct]=(p.ca[ct]||0)+i.a}}
+  const m=new Map();for(const o of os){const rg=region(o),ct=o.country||'Unknown';for(const i of o.items){let p=m.get(i.t);if(!p){p={t:i.t,p:i.p,sku:i.sku||'',q:0,a:0,ord:0,ra:{},rq:{},ca:{},oids:new Set()};m.set(i.t,p)}
+   p.q+=i.q;p.a+=i.a;p.ord++;p.oids.add(o.id);p.ra[rg]=(p.ra[rg]||0)+i.a;p.rq[rg]=(p.rq[rg]||0)+i.q;p.ca[ct]=(p.ca[ct]||0)+i.a}}
   const tot=[...m.values()].reduce((a,p)=>a+p.a,0);const regs=REGIONS.filter(r=>[...m.values()].some(p=>p.ra[r]));
   const ql=(f.q||'').toLowerCase().trim();
   const L=[...m.values()].filter(p=>!ql||p.t.toLowerCase().includes(ql)||p.sku.toLowerCase().includes(ql)).sort((a,b)=>f.sort=='t'?a.t.localeCompare(b.t):b[f.sort||'a']-a[f.sort||'a']);
   count=L.length;const byQ=f.by=='q';const topC=p=>Object.entries(p.ca).sort((a,b)=>b[1]-a[1])[0]?.[0]||'';
-  VIEW=L.map(p=>{const r={'Product':p.t,'SKU':p.sku,'Units sold':p.q,'Orders':p.ord,'Sales':p.a,'Share':(tot?p.a/tot*100:0).toFixed(1)+'%','Top country':topC(p)};regs.forEach(g=>{r[g+' sales']=p.ra[g]||0;r[g+' units']=p.rq[g]||0});return r});
-  html=`<thead><tr><th>Product</th><th class="n">Units</th><th class="n">Orders</th><th class="n">Sales</th><th class="n">Share</th>${regs.map(r=>`<th class="n">${esc(r)}</th>`).join('')}<th>Top country</th></tr></thead><tbody>${
-   L.map(p=>{const img=D.images[p.p];return`<tr><td><span class="nm" style="display:flex;gap:8px;align-items:center">${img?`<img class="thumb" src="${esc(img)}" alt="">`:''}<span><b>${esc(p.t)}</b>${p.sku?`<div class="muted">SKU ${esc(p.sku)}</div>`:''}</span></span></td><td class="n">${nf(p.q)}</td><td class="n">${nf(p.ord)}</td><td class="n"><b>${money(p.a)}</b></td><td class="n">${pc(tot?p.a/tot:0)}</td>${regs.map(r=>`<td class="n">${byQ?(p.rq[r]?nf(p.rq[r]):'-'):(p.ra[r]?money(p.ra[r]):'-')}</td>`).join('')}<td>${esc(topC(p))}</td></tr>`}).join('')
-   }${count?`<tr class="tot"><td>Total (${nf(count)} products)</td><td class="n">${nf(L.reduce((a,p)=>a+p.q,0))}</td><td class="n"></td><td class="n">${money(L.reduce((a,p)=>a+p.a,0))}</td><td></td>${regs.map(r=>`<td class="n">${byQ?nf(L.reduce((a,p)=>a+(p.rq[r]||0),0)):money(L.reduce((a,p)=>a+(p.ra[r]||0),0))}</td>`).join('')}<td></td></tr>`:''}</tbody>`;
-  meta=`${nf(count)} products · ${fmtDate(b.f)||'Start'} to ${fmtDate(b.to)}`}
+  VIEW=L.map(p=>{const r={'Product':p.t,'SKU':p.sku,'Units sold':p.q,'Orders':p.ord,'Sales':p.a,'Share':(tot?p.a/tot*100:0).toFixed(1)+'%','Top country':topC(p)};regs.forEach(g=>{r[g+' sales']=p.ra[g]||0;r[g+' units']=p.rq[g]||0});ROWMAP.set(p.t,{rows:[r],orders:[...p.oids]});return r});
+  html=`<thead><tr>${ckTh(L.map(p=>p.t))}<th>Product</th><th class="n">Units</th><th class="n">Orders</th><th class="n">Sales</th><th class="n">Share</th>${regs.map(r=>`<th class="n">${esc(r)}</th>`).join('')}<th>Top country</th></tr></thead><tbody>${
+   L.map(p=>{const img=D.images[p.p];return`<tr>${ckTd(p.t)}<td><span class="nm" style="display:flex;gap:8px;align-items:center">${img?`<img class="thumb" src="${esc(img)}" alt="">`:''}<span><b>${esc(p.t)}</b>${p.sku?`<div class="muted">SKU ${esc(p.sku)}</div>`:''}</span></span></td><td class="n">${nf(p.q)}</td><td class="n">${nf(p.ord)}</td><td class="n"><b>${money(p.a)}</b></td><td class="n">${pc(tot?p.a/tot:0)}</td>${regs.map(r=>`<td class="n">${byQ?(p.rq[r]?nf(p.rq[r]):'-'):(p.ra[r]?money(p.ra[r]):'-')}</td>`).join('')}<td>${esc(topC(p))}</td></tr>`}).join('')
+   }${count?`<tr class="tot"><td colspan="2">Total (${nf(count)} products)</td><td class="n">${nf(L.reduce((a,p)=>a+p.q,0))}</td><td class="n"></td><td class="n">${money(L.reduce((a,p)=>a+p.a,0))}</td><td></td>${regs.map(r=>`<td class="n">${byQ?nf(L.reduce((a,p)=>a+(p.rq[r]||0),0)):money(L.reduce((a,p)=>a+(p.ra[r]||0),0))}</td>`).join('')}<td></td></tr>`:''}</tbody>`;
+  meta=`${nf(count)} products · ${fmtDate(b.f)||'Start'} to ${fmtDate(b.to)} · Selecting a product downloads the receipts of its orders in this date range`}
  else{
   const C=customerRows();
   if(!keep)$('#filters').innerHTML=search('Name, ID, email, company, country...',f)+sel('field','Search in',Object.entries(FIELDS.customers),f.field)+sel('region','Region',[['','All regions'],...REGIONS.map(r=>[r,r])],f.region)+sel('country','Country',[['','All'],...uniq(C.map(c=>c.country)).map(s=>[s,s])],f.country)+
@@ -406,13 +440,16 @@ function render(keep){OIDX=null;LD.size>50000&&LD.clear();
   const L=C.filter(c=>(inRange||c.rOrders>0||f.seg=='risk')&&qMatch(c,f.q,f.field,'customers')&&(!f.region||region(c)==f.region)&&(!f.country||c.country==f.country)&&(!f.seg||c.seg==f.seg))
    .sort((a,b)=>f.sort=='orders'?b.orders-a.orders:f.sort=='last'?b.last.localeCompare(a.last):f.sort=='rSpent'?b.rSpent-a.rSpent:b.spent-a.spent);
   count=L.length;
-  VIEW=L.map(c=>({'Customer':c.name,'Customer ID':c.custId,'Email':c.email,'Company':c.company,'Country':c.country,'City':c.city,'Orders (all time)':c.orders,'Total spent':c.spent,'Avg order':c.aov,'Orders in range':c.rOrders,'Spent in range':c.rSpent,'First order':c.first,'Last order':c.last,'Segment':c.seg}));
+  VIEW=L.map(c=>{const row={'Customer':c.name,'Customer ID':c.custId,'Email':c.email,'Company':c.company,'Country':c.country,'City':c.city,'Orders (all time)':c.orders,'Total spent':c.spent,'Avg order':c.aov,'Orders in range':c.rOrders,'Spent in range':c.rSpent,'First order':c.first,'Last order':c.last,'Segment':c.seg};ROWMAP.set(c.k,{rows:[row],ck:c.k});return row});
   const sg=s=>s=='risk'?'<span class="tag t-r">At risk</span>':s=='returning'?'<span class="tag t-g">Returning</span>':'<span class="tag t-b">New</span>';
-  html=`<thead><tr><th>Customer</th><th>Customer ID</th><th>Company</th><th>Country</th><th class="n">Orders</th><th class="n">Total spent</th><th class="n">Avg order</th><th class="n">In range</th><th>Last order</th><th>Segment</th><th>Statement</th></tr></thead><tbody>${
-   L.slice(0,UI.limit).map(c=>`<tr><td><b>${esc(c.name)}</b><div class="muted">${esc(c.email)}</div></td><td>${esc(c.custId)}</td><td>${esc(c.company)}</td><td>${esc(c.country)}${c.city?`<div class="muted">${esc(c.city)}</div>`:''}</td><td class="n">${c.orders}</td><td class="n">${money(c.spent)}</td><td class="n">${money(c.aov)}</td><td class="n">${money(c.rSpent)}</td><td>${esc(fmtDate(c.last))}</td><td>${sg(c.seg)}</td><td><button class="mini" data-sv="${esc(c.k)}">View</button> <button class="mini" data-sd="${esc(c.k)}">PDF</button></td></tr>`).join('')}</tbody>`;
-  meta=`${nf(count)} customers${inRange?'':' (who ordered in the selected date range)'}`}
+  html=`<thead><tr>${ckTh(L.map(c=>c.k))}<th>Customer</th><th>Customer ID</th><th>Company</th><th>Country</th><th class="n">Orders</th><th class="n">Total spent</th><th class="n">Avg order</th><th class="n">In range</th><th>Last order</th><th>Segment</th><th>Statement</th></tr></thead><tbody>${
+   L.slice(0,UI.limit).map(c=>`<tr>${ckTd(c.k)}<td><b>${esc(c.name)}</b><div class="muted">${esc(c.email)}</div></td><td>${esc(c.custId)}</td><td>${esc(c.company)}</td><td>${esc(c.country)}${c.city?`<div class="muted">${esc(c.city)}</div>`:''}</td><td class="n">${c.orders}</td><td class="n">${money(c.spent)}</td><td class="n">${money(c.aov)}</td><td class="n">${money(c.rSpent)}</td><td>${esc(fmtDate(c.last))}</td><td>${sg(c.seg)}</td><td><button class="mini" data-sv="${esc(c.k)}">View</button> <button class="mini" data-sd="${esc(c.k)}">PDF</button></td></tr>`).join('')}${
+   count?`<tr class="tot"><td colspan="5">Total (${nf(count)} customers)</td><td class="n">${nf(L.reduce((a,c)=>a+c.orders,0))}</td><td class="n">${money(L.reduce((a,c)=>a+c.spent,0))}</td><td></td><td class="n">${money(L.reduce((a,c)=>a+c.rSpent,0))}</td><td colspan="3"></td></tr>`:''}</tbody>`;
+  meta=`${nf(count)} customers${inRange?'':' (who ordered in the selected date range)'} · Selecting a customer downloads their statement and the receipts in this date range`}
  if(!count)html=`<tbody><tr><td class="empty">No results for these filters or this date range.</td></tr></tbody>`;
- $('#tbl').innerHTML=html;$('#meta').textContent=meta;$('#bulk').hidden=UI.tab!='orders'||!count;$('#more').hidden=count<=UI.limit}
+ $('#tbl').innerHTML=html;$('#meta').textContent=meta;$('#bulk').hidden=UI.tab!='orders'||!count;$('#more').hidden=count<=UI.limit;updSel()}
+function updSel(){const el=$('#selbar');if(!el)return;const n=[...UI.sel[UI.tab]].filter(k=>ROWMAP.has(k)).length;
+ el.innerHTML=n?`<b>${nf(n)} selected</b> <button class="pri" id="selZip">Download selected (ZIP)</button> <button id="selCsv">Selected CSV</button> <button id="selClr">Clear</button>`:''}
 
 function detail(g){if(!g.rows.length)return'<div class="empty">Transactions for this payout are not loaded yet.</div>';
  return`<table><thead><tr><th>Order</th><th>Customer</th><th>Customer ID</th><th>Company</th><th>Country</th><th>Card</th><th>Type</th><th class="n">Gross</th><th class="n">Refunded</th><th class="n">Fee</th><th class="n">Net</th></tr></thead><tbody>${
@@ -430,14 +467,14 @@ function renderDash(){
  const upcoming=G.filter(g=>g.status=='scheduled'||g.status=='in_transit'||(!g.date&&g.rows.length));const upAmt=upcoming.reduce((a,g)=>a+(g.deposit??g.net),0);
  const mism=pin.filter(g=>g.match=='mismatch').length;
  const kp=[
-  ['Total sales',mk(S.sales),delta(S.sales,P?.sales)],
-  ['Orders',nf(S.orders),delta(S.orders,P?.orders)],
-  ['Customers',nf(S.cust),delta(S.cust,P?.cust)],
-  ['Avg order value',money(S.aov),delta(S.aov,P?.aov)],
-  ['Refunds',mk(S.ref),delta(S.ref,P?.ref,true)],
-  ['Shopify fees',mk(F.fee),F.gross?`<span class="delta flat">${pc(F.fee/F.gross)} of card sales</span>`:''],
-  ['Deposited to bank',mk(deposited),`<span class="delta flat">${pin.length} payouts${mism?`, <span class="down">${mism} mismatch</span>`:''}</span>`],
-  ['Upcoming payout',mk(upAmt),`<span class="delta flat">${upcoming.length?'Scheduled / in transit':'Nothing pending'}</span>`]];
+  ['sales','Total sales',mk(S.sales),delta(S.sales,P?.sales)],
+  ['orders','Orders',nf(S.orders),delta(S.orders,P?.orders)],
+  ['cust','Customers',nf(S.cust),delta(S.cust,P?.cust)],
+  ['aov','Avg order value',money(S.aov),delta(S.aov,P?.aov)],
+  ['ref','Refunds',mk(S.ref),delta(S.ref,P?.ref,true)],
+  ['fees','Shopify fees',mk(F.fee),F.gross?`<span class="delta flat">${pc(F.fee/F.gross)} of card sales</span>`:'<span class="delta flat">Shopify Payments only</span>'],
+  ['dep','Deposited to bank',mk(deposited),`<span class="delta flat">${pin.length} payouts${mism?`, <span class="down">${mism} mismatch</span>`:''}</span>`],
+  ['up','Upcoming payout',mk(upAmt),`<span class="delta flat">${upcoming.length?'Scheduled / in transit':'Nothing pending'}</span>`]];
  const tp=topProducts(os,5),tpMax=tp[0]?.a||1;
  const cm=new Map();for(const o of os){const k=o.country||'Unknown';let c=cm.get(k);if(!c){c={k,rev:0,ord:0,cs:new Set()};cm.set(k,c)}c.rev+=o.total;c.ord++;c.cs.add(ckey(o))}
  const countries=[...cm.values()].sort((a,b)=>b.rev-a.rev);const cMax=countries[0]?.rev||1;
@@ -465,7 +502,7 @@ function renderDash(){
  if(S.sales&&S.ref/S.sales>0.05)ins.push(`Refund rate is <b>${pc(S.ref/S.sales)}</b>, which is on the high side.`);
  const ser=series(os,b);
  $('#view').innerHTML=`
- <div class="grid kpis">${kp.map(([l,v,d])=>`<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div>${d||''}</div>`).join('')}</div>
+ <div class="grid kpis">${kp.map(([k,l,v,d])=>`<div class="card kpi" data-kpi="${k}" role="button" tabindex="0" title="Click to see the details"><div class="l">${l}<i>&rsaquo;</i></div><div class="v">${v}</div>${d||''}</div>`).join('')}</div>
  <div class="grid two" style="margin-top:14px">
   <div class="card flex"><div class="chead"><h2>${UI.metric=='revenue'?'Sales':UI.metric=='orders'?'Orders':'Customers who purchased'} by ${ser.g}</h2>
    <select id="metric" aria-label="Chart metric">${opt('revenue','Sales',UI.metric)}${opt('orders','Orders',UI.metric)}${opt('customers','Customers per '+ser.g,UI.metric)}</select></div>
@@ -515,12 +552,92 @@ const shortLabel=k=>k.length==7?new Date(k+'-15').toLocaleDateString(undefined,{
 const longLabel=k=>k.length==7?new Date(k+'-15').toLocaleDateString(undefined,{month:'long',year:'numeric'}):fmtDate(k);
 
 /* ---------- export ---------- */
-function csv(){if(!VIEW.length)return'';const h=Object.keys(VIEW[0]);const q=v=>{v=v??'';v=typeof v=='number'?v.toFixed(2):String(v);return/[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
- return[h.join(','),...VIEW.map(r=>h.map(k=>q(r[k])).join(','))].join('\n')}
+function csvOf(rows,cols){if(!rows.length)return'';const h=cols||Object.keys(rows[0]);const q=v=>{v=v??'';v=typeof v=='number'?v.toFixed(2):String(v);return/[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
+ return[h.join(','),...rows.map(r=>h.map(k=>q(r[k])).join(','))].join('\n')}
+const csv=()=>csvOf(VIEW);
+function dlBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+const csvBlob=c=>new Blob(['﻿'+c],{type:'text/csv'});
 function exportCSV(){const c=csv();if(!c)return toast('Nothing to export');
- try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+c],{type:'text/csv'}));a.download=`${UI.tab}-${bounds().f||'all'}-to-${bounds().to}.csv`;document.body.appendChild(a);a.click();a.remove();toast('Downloading CSV')}
+ try{dlBlob(csvBlob(c),`${UI.tab}-${bounds().f||'all'}-to-${bounds().to}.csv`);toast('Downloading CSV')}
  catch(e){copyTable()}}
 async function copyTable(){const c=csv().split('\n').map(l=>l.replace(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/g,'\t')).join('\n');try{await navigator.clipboard.writeText(c);toast('Copied. Paste it into Excel.')}catch(e){toast('Could not copy')}}
+
+/* ZIP (no compression, no library) so many files download in one go */
+const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRCT[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+function makeZip(files){const te=new TextEncoder(),parts=[],cen=[];let off=0,cs=0;const n=new Date();
+ const tm=(n.getHours()<<11)|(n.getMinutes()<<5)|(n.getSeconds()>>1),dt=((n.getFullYear()-1980)<<9)|((n.getMonth()+1)<<5)|n.getDate();
+ for(const[name,data]of files){const nb=te.encode(name),c=crc32(data),sz=data.length;
+  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(10,tm,true);h.setUint16(12,dt,true);h.setUint32(14,c,true);h.setUint32(18,sz,true);h.setUint32(22,sz,true);h.setUint16(26,nb.length,true);
+  parts.push(h.buffer,nb,data);
+  const e=new DataView(new ArrayBuffer(46));e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x0800,true);e.setUint16(12,tm,true);e.setUint16(14,dt,true);e.setUint32(16,c,true);e.setUint32(20,sz,true);e.setUint32(24,sz,true);e.setUint16(28,nb.length,true);e.setUint32(42,off,true);
+  cen.push(e.buffer,nb);cs+=46+nb.length;off+=30+nb.length+sz}
+ const z=new DataView(new ArrayBuffer(22));z.setUint32(0,0x06054b50,true);z.setUint16(8,files.length,true);z.setUint16(10,files.length,true);z.setUint32(12,cs,true);z.setUint32(16,off,true);
+ return new Blob([...parts,...cen,z.buffer],{type:'application/zip'})}
+const fname=s=>String(s||'').replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,110)||'file';
+const te8=s=>new TextEncoder().encode(s);
+/* Builds one ZIP: a receipt PDF per order named "Customer - #Order.pdf", optional statements, and a CSV summary */
+async function zipOrders({ids=[],stmts=[],csvName='',csvText='',zipName}){
+ const ordersL=[...new Set(ids)].map(id=>D.orders.get(id)).filter(Boolean).sort((a,b)=>a.created.localeCompare(b.created));
+ if(ordersL.length>1000){toast('Maximum 1000 receipts at a time. Using the first 1000.');ordersL.length=1000}
+ if(!ordersL.length&&!stmts.length&&!csvText)return toast('Nothing to download');
+ const files=[],used=new Set();const uniqName=n=>{let x=n,i=2;while(used.has(x.toLowerCase()))x=n.replace(/(\.\w+)$/,` (${i++})$1`);used.add(x.toLowerCase());return x};
+ try{
+  if(csvText)files.push([uniqName(csvName),te8('﻿'+csvText)]);
+  if(ordersL.length||stmts.length){toast('Creating PDFs...');const J=await PDF();
+   for(let i=0;i<ordersL.length;i++){const o=ordersL[i];const doc=new J({unit:'pt',format:'a4'});pdfReceipt(doc,o);
+    files.push([uniqName(fname(`${o.customer||'Guest'} - ${o.name}`)+'.pdf'),new Uint8Array(doc.output('arraybuffer'))]);
+    if(i%10==9){progress(`PDF ${i+1} of ${ordersL.length}`);await sleep(0)}}
+   for(const k of stmts){const doc=new J({unit:'pt',format:'a4'});const nm=pdfStatement(doc,k);if(nm)files.push([uniqName(fname(`${nm} - statement`)+'.pdf'),new Uint8Array(doc.output('arraybuffer'))])}}
+  dlBlob(makeZip(files),zipName);progMsg='';setStatus();toast(`Downloading ZIP (${files.length} files)`)}
+ catch(e){progMsg='';setStatus();toast(e.message||String(e))}}
+function selKeys(){return[...UI.sel[UI.tab]].filter(k=>ROWMAP.has(k))}
+async function dlSelected(withPdf){const keys=selKeys();if(!keys.length)return toast('Nothing selected');const b=bounds();
+ const rows=[],ids=[],stmts=[];
+ for(const k of keys){const r=ROWMAP.get(k);rows.push(...r.rows);if(r.ck){stmts.push(r.ck);custOrders(r.ck).forEach(o=>{if(live(o)&&inB(ld(o.created),b))ids.push(o.id)})}else ids.push(...r.orders)}
+ const base=`${UI.tab}-selected-${b.f||'all'}-to-${b.to}`;
+ if(!withPdf){dlBlob(csvBlob(csvOf(rows)),base+'.csv');return toast('Downloading CSV')}
+ await zipOrders({ids,stmts,csvName:base+'.csv',csvText:csvOf(rows),zipName:base+'.zip'})}
+
+/* ---------- reports (bulk CSV by date) ---------- */
+const T_COLS=[['Pay date',r=>r.payoutDate],['Pay amount',r=>r.deposit],['Order name',r=>r.order],['Credit card type',r=>cardName(r.card)],['Customer name',r=>r.customer],['Company name',r=>r.company],
+ ['Gross payments',r=>r.gross],['Refunded payments',r=>r.refundedAmt],['Net payments',r=>r.net],['Transaction date',r=>fmtDT(r.date)],['Payout status',r=>r.pStatus],['Transaction type',r=>r.type],['Fee',r=>r.fee],
+ ['Order ID',r=>r.orderId],['Customer ID',r=>r.custId],['Email',r=>r.email],['Country',r=>r.country]];
+const O_COLS=[['Order name',o=>o.name],['Order ID',o=>o.id],['Order date',o=>fmtDT(o.created)],['Pay date(s)',o=>o._pay],['Credit card type',o=>cardName(o.card)||o.gateway],['Customer name',o=>o.customer],['Customer ID',o=>o.custId],
+ ['Email',o=>o.email],['Company name',o=>o.company],['Country',o=>o.country],['City',o=>o.city],['Items',o=>o.items.map(i=>`${i.q} x ${i.t}`).join('; ')],['Payment status',o=>o.fin],['Fulfillment',o=>o.ful],
+ ['Gross payments',o=>o.total],['Refunded payments',o=>o.refunded],['Net payments',o=>o.total-o.refunded],['Cancelled',o=>o.cancelled?'yes':'']];
+function repInit(){if(UI.rep)return;const b=bounds();UI.rep={t:{from:b.f||'',to:b.to,by:FALLBACK()?'txn':'payout',cols:new Set(T_COLS.slice(0,9).map(c=>c[0]))},o:{from:b.f||'',to:b.to,cols:new Set(O_COLS.map(c=>c[0]))}}}
+const inR=(d,s)=>!!d&&(!s.from||d>=s.from)&&(!s.to||d<=s.to);
+function repTx(){const s=UI.rep.t;return txRows().filter(r=>inR(s.by=='payout'?r.payoutDate:ld(r.date),s)).sort((a,b)=>(a.payoutDate||'').localeCompare(b.payoutDate||'')||a.date.localeCompare(b.date))}
+function repOrd(){const s=UI.rep.o;const pays=new Map();for(const r of txRows()){if(!r.order||r.fb||!r.payoutDate)continue;const k=nk(r.order);if(!pays.has(k))pays.set(k,new Set());pays.get(k).add(r.payoutDate)}
+ return[...D.orders.values()].filter(o=>inR(ld(o.created),s)).sort((a,b)=>a.created.localeCompare(b.created)).map(o=>({...o,_pay:[...(pays.get(nk(o.name))||[])].join(' | ')}))}
+const repRows=(g,L)=>{const C=(g=='t'?T_COLS:O_COLS).filter(c=>UI.rep[g].cols.has(c[0]));return{cols:C.map(c=>c[0]),rows:L.map(x=>Object.fromEntries(C.map(([n,fn])=>[n,fn(x)])))}};
+function renderReports(){repInit();const t=UI.rep.t,o=UI.rep.o;const nT=repTx().length,nO=repOrd().length;
+ const cols=(g,C)=>`<div class="cols">${C.map(([n])=>`<label><input type="checkbox" data-rc="${g}" value="${esc(n)}"${UI.rep[g].cols.has(n)?' checked':''}>${esc(n)}</label>`).join('')}</div>`;
+ const dates=(g,s)=>`<label>From<input type="date" data-rp="${g}.from" value="${esc(s.from)}"></label><label>To<input type="date" data-rp="${g}.to" value="${esc(s.to)}"></label>`;
+ $('#view').innerHTML=`<div class="grid half">
+ <div class="card rep"><h2>Payout transactions CSV</h2><p class="muted">One row per payment, with the bank payout it was paid in.${FALLBACK()?' Shopify Payments is not active on this store, so there are no pay dates. Use "Transaction date".':''}</p>
+  <div class="filters">${dates('t',t)}<label>Dates are<select data-rp="t.by">${opt('payout','Pay date (bank payout)',t.by)}${opt('txn','Transaction date',t.by)}</select></label></div>
+  <div class="meta"><span>Columns</span><span><button class="mini" data-ra="t.all">Select all</button> <button class="mini" data-ra="t.none">Clear</button></span></div>${cols('t',T_COLS)}
+  <div class="meta"><span><b>${nf(nT)}</b> rows in this date range</span><button class="pri" data-ra="t.csv">Download CSV</button></div></div>
+ <div class="card rep"><h2>Orders CSV</h2><p class="muted">One row per order created in the date range, with gross, refunded and net payments.</p>
+  <div class="filters">${dates('o',o)}</div>
+  <div class="meta"><span>Columns</span><span><button class="mini" data-ra="o.all">Select all</button> <button class="mini" data-ra="o.none">Clear</button></span></div>${cols('o',O_COLS)}
+  <div class="meta"><span><b>${nf(nO)}</b> orders in this date range</span><span><button data-ra="o.zip">Receipts + CSV (ZIP)</button> <button class="pri" data-ra="o.csv">Download CSV</button></span></div></div></div>`}
+function repAction(a){const[g,act]=a.split('.');const s=UI.rep[g],C=g=='t'?T_COLS:O_COLS;
+ if(act=='all'){C.forEach(c=>s.cols.add(c[0]));return renderReports()}
+ if(act=='none'){s.cols.clear();return renderReports()}
+ if(!s.cols.size)return toast('Select at least one column');
+ const L=g=='t'?repTx():repOrd();if(!L.length)return toast('No data in this date range');
+ const{cols,rows}=repRows(g,L);const nm=`${g=='t'?'payout-transactions':'orders'}-${s.from||'all'}-to-${s.to||'today'}`;
+ if(act=='csv'){dlBlob(csvBlob(csvOf(rows,cols)),nm+'.csv');return toast('Downloading CSV')}
+ if(act=='zip')zipOrders({ids:L.map(x=>x.id),csvName:nm+'.csv',csvText:csvOf(rows,cols),zipName:nm+'.zip'})}
+
+/* ---------- dashboard drill-down ---------- */
+const DRILL={sales:['orders','Total sales',{cx:'n'}],orders:['orders','Orders',{cx:'n'}],aov:['orders','Orders behind the average order value',{cx:'n'}],cust:['customers','Customers who ordered',{show:'range',sort:'rSpent'}],
+ ref:['orders','Refunded orders',{cx:'n',ref:'y'}],fees:['txns','Shopify fees (payment transactions)',{}],dep:['payouts','Payouts deposited to the bank',{status:'paid'}],up:['payouts','Upcoming payouts',{status:'upcoming'}]};
+function setTab(t){UI.tab=t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t==t))}
+function drill(k){const d=DRILL[k];if(!d)return;const[tab,label,preset]=d;UI.f[tab]={...FDEF[tab](),...preset};UI.drill={tab,label};UI.limit=Infinity;setTab(tab);render();window.scrollTo(0,0)}
 
 /* ---------- receipts and statements ---------- */
 const addrLines=a=>a?[a.name,a.company,a.a1,a.a2,[a.city,a.prov,a.zip].filter(Boolean).join(', '),a.country,a.phone].filter(Boolean):[];
@@ -578,23 +695,35 @@ function pdfReceipt(doc,o){let y=pdfHead(doc,'Receipt',[`Order ${o.name}`,fmtDT(
 async function dlReceipts(ids){ids=ids.filter(id=>D.orders.has(id));if(!ids.length)return toast('No orders');if(ids.length>500){toast('Maximum 500 receipts at a time. Downloading the first 500.');ids=ids.slice(0,500)}
  try{toast('Creating PDF...');const J=await PDF();const doc=new J({unit:'pt',format:'a4'});ids.forEach((id,i)=>{if(i)doc.addPage();pdfReceipt(doc,D.orders.get(id))});
   const o=D.orders.get(ids[0]);doc.save(ids.length==1?`receipt-${nk(o.name)}.pdf`:`receipts-${ids.length}-orders.pdf`)}catch(e){toast(e.message)}}
-async function dlStatement(k){const os=custOrders(k);if(!os.length)return toast('No orders');try{const J=await PDF();const doc=new J({unit:'pt',format:'a4'});const last=os[os.length-1],T=stmtTotals(os);
+function pdfStatement(doc,k){const os=custOrders(k);if(!os.length)return'';const last=os[os.length-1],T=stmtTotals(os);
  let y=pdfHead(doc,'Customer statement',[`${fmtDate(os[0].created)} to ${fmtDate(last.created)}`,`Generated ${fmtDT(new Date().toISOString())}`]);const bill=addrLines(last.bill);
  y=pdfBlocks(doc,y,[['CUSTOMER',(bill.length?bill:[last.customer||'Guest']).concat(last.email?[last.email]:[],last.custId?['Customer ID: '+last.custId]:[])]]);
  doc.autoTable({...TBL,startY:y,head:[['Date','Order','Status','Total','Refunded','Net']],body:os.map(o=>[fmtDate(o.created),o.name,o.cancelled?'cancelled':o.fin,pm(o.total),pm(o.refunded),pm(o.total-o.refunded)].map(pt)),
   columnStyles:{3:{halign:'right'},4:{halign:'right'},5:{halign:'right'}},didParseCell:d=>{if(d.column.index>2)d.cell.styles.halign='right'}});
  pdfTotals(doc,[['Orders',String(T.orders)],['Total purchased',pm(T.total)],['Refunded','-'+pm(T.ref)],['Net',pm(T.total-T.ref),'g']]);
- doc.save(`statement-${(last.customer||'customer').toLowerCase().replace(/[^a-z0-9]+/g,'-')}.pdf`)}catch(e){toast(e.message)}}
+ return last.customer||'Customer'}
+async function dlStatement(k){if(!custOrders(k).length)return toast('No orders');try{const J=await PDF();const doc=new J({unit:'pt',format:'a4'});const nm=pdfStatement(doc,k);
+ doc.save(`statement-${nm.toLowerCase().replace(/[^a-z0-9]+/g,'-')}.pdf`)}catch(e){toast(e.message)}}
 
 /* ---------- events ---------- */
-$('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;UI.tab=b.dataset.t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x==b));render()};
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;UI.drill=null;setTab(b.dataset.t);render()};
 function syncCal(){const b=bounds();$('#from').value=b.f||'';$('#to').value=b.to||''}
 $('#range').onchange=e=>{UI.range=e.target.value;if(UI.range=='custom'){UI.from=$('#from').value;UI.to=$('#to').value}syncCal();render()};
 const calChange=()=>{UI.range='custom';UI.from=$('#from').value;UI.to=$('#to').value;$('#range').value='custom';render()};
 $('#from').onchange=calChange;$('#to').onchange=calChange;syncCal();
 $('#refresh').onclick=e=>sync(e.shiftKey);
+$('#view').addEventListener('keydown',e=>{const kp=e.target.closest?.('[data-kpi]');if(kp&&(e.key=='Enter'||e.key==' ')){e.preventDefault();drill(kp.dataset.kpi)}});
+$('#view').addEventListener('change',e=>{const el=e.target,ds=el.dataset||{};if(!UI.rep)return;
+ if(ds.rp){const[g,k]=ds.rp.split('.');UI.rep[g][k]=el.value;return renderReports()}
+ if(ds.rc){const S=UI.rep[ds.rc].cols;el.checked?S.add(el.value):S.delete(el.value)}});
 let tmr;$('#view').addEventListener('input',e=>{const el=e.target;if(!el.dataset.f)return;UI.f[UI.tab][el.dataset.f]=el.value;clearTimeout(tmr);tmr=setTimeout(()=>render(true),el.type=='search'?180:0)});
 $('#view').addEventListener('click',e=>{const t=e.target;const ds=t.dataset||{};
+ const kp=t.closest('[data-kpi]');if(kp)return drill(kp.dataset.kpi);
+ if(t.id=='back'){UI.drill=null;setTab('dash');return render()}
+ if(ds.ra)return repAction(ds.ra);
+ if(ds.ck!=null&&UI.sel[UI.tab]){const S=UI.sel[UI.tab];t.checked?S.add(ds.ck):S.delete(ds.ck);return render(true)}
+ if(ds.ckall&&UI.sel[UI.tab]){const S=UI.sel[UI.tab];const keys=[...ROWMAP.keys()];t.checked?keys.forEach(k=>S.add(k)):keys.forEach(k=>S.delete(k));return render(true)}
+ if(t.id=='selZip')return dlSelected(true);if(t.id=='selCsv')return dlSelected(false);if(t.id=='selClr'){UI.sel[UI.tab].clear();return render(true)}
  if(ds.rv)return openModal('r',ds.rv);if(ds.rd)return dlReceipts([ds.rd]);if(ds.sv)return openModal('s',ds.sv);if(ds.sd)return dlStatement(ds.sd);if(t.id=='bulk')return dlReceipts(BULK);
  if(t.id=='exp')return exportCSV();if(t.id=='copy')return copyTable();if(t.id=='more'){UI.limit+=150;return render(true)}
  const tr=t.closest('tr.p');if(tr){const k=tr.dataset.k;UI.open.has(k)?UI.open.delete(k):UI.open.add(k);render(true)}});
