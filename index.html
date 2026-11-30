@@ -63,6 +63,12 @@ tr.det>td{padding:0 12px 16px 24px;background:#fff;white-space:normal;max-width:
 .stat .l{font-size:12.5px;color:var(--mut)}.stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;margin:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stat .s{font-size:12px;color:var(--mut)}
 button.stat:hover{box-shadow:0 0 0 2px #b9d3f5}button.stat.on{box-shadow:0 0 0 2px var(--blue)}
 .chip{display:inline-flex;gap:6px;align-items:center;background:#eaf4ff;color:#00408f;border-radius:99px;padding:2px 4px 2px 10px;font-size:12.5px}.chip button{min-height:22px;padding:0 7px;border:0;background:none;color:inherit}
+.tabs{display:flex;gap:4px;margin:0 0 12px;border-bottom:1px solid #dcdcdc}.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;min-height:38px;color:var(--mut);font-weight:600;padding:0 12px}.tabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
+.obar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0 6px;font-size:13px;color:var(--mut)}.obar b{color:var(--ink)}
+.blend .ck{width:30px}.blend button.ghost{min-height:24px;font-size:12px}
+.dlp{padding:22px 24px}.dlp h2{margin:0 0 4px;font-size:17px}.dlp p{margin:0 0 16px;color:var(--mut)}.dlp .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.dlp .nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}.dlp .nums div{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:12.5px;color:var(--mut)}.dlp .nums b{display:block;font-size:17px;color:var(--ink)}
+.dlp ul{margin:0 0 18px;padding-left:18px;color:var(--mut);font-size:13px}.dlp label.cb{display:flex;gap:8px;align-items:center;margin-bottom:16px;cursor:pointer}.dlp label.cb input{width:16px;height:16px}
 @media(max-width:900px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.hide-s{display:none}}
 </style>
@@ -106,7 +112,7 @@ const ICON={csv:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stro
 
 /* ---------- state ---------- */
 const D={orders:new Map(),txns:new Map(),payouts:new Map(),lastSync:null,shop:'',shopName:'',noPayments:'',warn:''};
-const UI={range:'30',from:'',to:'',q:'',f:'',open:new Set(),sel:new Set()};
+const UI={range:'30',from:'',to:'',q:'',f:'',tab:'list',other:true,open:new Set(),sel:new Set(),osel:new Set()};
 let syncing=false,syncErr='',progMsg='';
 
 /* ---------- cache (IndexedDB, only for speed) ---------- */
@@ -223,13 +229,21 @@ const STATUS={match:['ok','Matched'],mismatch:['bad','Difference'],unv:['na','No
 const PST={paid:'Paid',in_transit:'In transit',scheduled:'Scheduled',failed:'Failed',canceled:'Canceled',pending:'Not yet paid out','no payout':'No Shopify payout',other:'Not in a Shopify deposit'};
 function stBadge(g){if(g.status!='paid'&&g.status!='failed'&&g.status!='canceled')return`<span class="st pend"><i></i>${esc(PST[g.status]||g.status)}</span>`;const[c,l]=STATUS[g.match];return`<span class="st ${c}"><i></i>${l||esc(PST[g.status])}</span>`}
 const neg=v=>v<0?`<span class="neg">-${money(-v)}</span>`:money(v);
-function blend(g){return`<div class="blend"><table><thead><tr><th>Order #</th><th>Customer / Company</th><th>Customer ID</th><th>Payment / Card</th><th class="n">Charge</th><th class="n">Fee</th><th class="n">Net</th></tr></thead><tbody>${
- g.rows.map(r=>`<tr><td><b>${esc(r.order)||'-'}</b></td><td>${esc(r.customer||r.label||'-')}${r.customer&&r.label?`<span class="tag">${esc(r.label)}</span>`:''}${r.company?`<div class="sm">${esc(r.company)}</div>`:''}</td><td>${esc(r.custId)}</td><td>${esc(r.method)}${r.cardTxt?`<div class="sm">${esc(r.cardTxt)}</div>`:''}</td><td class="n">${neg(r.amount)}</td><td class="n">${r.fee?neg(-r.fee):money(0)}</td><td class="n">${neg(r.net)}</td></tr>`).join('')}
- <tr class="tot"><td colspan="4" class="l">Total charges &amp; tax</td><td class="n">${neg(g.charge)}</td><td></td><td></td></tr>
- <tr class="tot"><td colspan="4" class="l">Processing fees</td><td></td><td class="n">${neg(-g.fee)}</td><td></td></tr>
- <tr class="tot big"><td colspan="4" class="l">Net bank deposit</td><td></td><td></td><td class="n">${neg(g.net)}</td></tr>
- ${g.deposit!=null?`<tr class="tot"><td colspan="4" class="l">Bank deposit per Shopify</td><td></td><td></td><td class="n">${neg(g.deposit)}</td></tr><tr class="tot"><td colspan="4" class="l">Difference</td><td></td><td></td><td class="n ${Math.abs(g.deposit-g.net)<0.01?'ok':'bad'}">${neg(g.deposit-g.net)}</td></tr>`:''}
+const okey=(g,r)=>g.id+'|'+r.id;
+function blend(g){const sel=g.rows.filter(r=>UI.osel.has(okey(g,r))),all=g.rows.length&&sel.length==g.rows.length;
+ return`<div class="obar">${sel.length?`<b>${sel.length} of ${g.rows.length} selected</b><button data-osc="${esc(g.id)}">${ICON.csv}CSV</button><button class="pri" data-osp="${esc(g.id)}">${ICON.csv}PDF</button><button class="ghost" data-oclr="${esc(g.id)}">Clear</button>`:'Tick orders to download only those, or use CSV / PDF on any order line.'}</div>
+ <div class="blend"><table><thead><tr><th class="ck"><input type="checkbox" data-oall="${esc(g.id)}"${all?' checked':''} aria-label="Select all orders"></th><th>Order #</th><th>Customer / Company</th><th>Customer ID</th><th>Payment / Card</th><th class="n">Charge</th><th class="n">Fee</th><th class="n">Net</th><th></th></tr></thead><tbody>${
+ g.rows.map(r=>`<tr><td class="ck"><input type="checkbox" data-ock="${esc(okey(g,r))}"${UI.osel.has(okey(g,r))?' checked':''} aria-label="Select order"></td><td><b>${esc(r.order)||'-'}</b></td><td>${esc(r.customer||r.label||'-')}${r.customer&&r.label?`<span class="tag">${esc(r.label)}</span>`:''}${r.company?`<div class="sm">${esc(r.company)}</div>`:''}</td><td>${esc(r.custId)}</td><td>${esc(r.method)}${r.cardTxt?`<div class="sm">${esc(r.cardTxt)}</div>`:''}</td><td class="n">${neg(r.amount)}</td><td class="n">${r.fee?neg(-r.fee):money(0)}</td><td class="n">${neg(r.net)}</td>
+  <td class="n" style="white-space:nowrap"><button class="ghost" data-orc="${esc(okey(g,r))}" title="CSV for this order">CSV</button><button class="ghost" data-orp="${esc(okey(g,r))}" title="PDF for this order">PDF</button></td></tr>`).join('')}
+ <tr class="tot"><td colspan="5" class="l">Total charges &amp; tax</td><td class="n">${neg(g.charge)}</td><td></td><td></td><td></td></tr>
+ <tr class="tot"><td colspan="5" class="l">Processing fees</td><td></td><td class="n">${neg(-g.fee)}</td><td></td><td></td></tr>
+ <tr class="tot big"><td colspan="5" class="l">Net bank deposit</td><td></td><td></td><td class="n">${neg(g.net)}</td><td></td></tr>
+ ${g.deposit!=null?`<tr class="tot"><td colspan="5" class="l">Bank deposit per Shopify</td><td></td><td></td><td class="n">${neg(g.deposit)}</td><td></td></tr><tr class="tot"><td colspan="5" class="l">Difference</td><td></td><td></td><td class="n ${Math.abs(g.deposit-g.net)<0.01?'ok':'bad'}">${neg(g.deposit-g.net)}</td><td></td></tr>`:''}
  </tbody></table></div>`}
+/* part of a deposit (some orders only): totals are for those orders, the full deposit amount is kept for reference */
+function sub(g,rows){const x={...g,rows,deposit:null,depAmt:g.deposit,partial:true};regroup(x);return x}
+const orderPart=(key)=>{const[gid,rid]=[key.slice(0,key.lastIndexOf('|')),key.slice(key.lastIndexOf('|')+1)];const g=VIS.find(x=>x.id==gid);if(!g)return null;const r=g.rows.find(x=>x.id==rid);return r?sub(g,g.rows.filter(x=>x.order&&x.order==r.order||x.id==r.id)):null};
+const selPart=gid=>{const g=VIS.find(x=>x.id==gid);return g?sub(g,g.rows.filter(r=>UI.osel.has(okey(g,r)))):null};
 
 let VIS=[];
 function render(){const v=$('#view');
@@ -247,7 +261,8 @@ function render(){const v=$('#view');
   st('unm','Orders matched',`${nf(ordM)} / ${nf(ordN)}`,ordM<ordN?`${nf(ordN-ordM)} without a customer`:'All orders have a customer',ordM<ordN?'bad':'')}${
   st('','Customers',nf(custN),'in these deposits')}${
   st('diff','Deposits with difference',nf(difN),difN?'Click to see them':fb?'Not checked (no payouts)':'All deposits match',difN?'bad':'ok')}</div>
- ${UI.f?`<div style="margin:-4px 0 10px"><span class="chip">${UI.f=='diff'?'Showing deposits with a difference':'Showing deposits with orders not matched to a customer'}<button data-f="" aria-label="Clear filter">&times;</button></span></div>`:''}
+ <nav class="tabs"><button data-tab="list" class="${UI.tab=='list'?'on':''}">Deposits</button><button data-tab="dl" class="${UI.tab=='dl'?'on':''}">${ICON.csv} Download payouts + orders</button></nav>
+ ${UI.tab=='dl'?dlPanel(B):''}${UI.tab=='dl'?'':`${UI.f?`<div style="margin:-4px 0 10px"><span class="chip">${UI.f=='diff'?'Showing deposits with a difference':'Showing deposits with orders not matched to a customer'}<button data-f="" aria-label="Clear filter">&times;</button></span></div>`:''}
  <div class="card"><div class="bar">
   <label class="search"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="5.5"/><path d="m13.5 13.5 3 3"/></svg><input id="q" type="search" placeholder="Order #, customer or amount" value="${esc(UI.q)}" aria-label="Search"></label>
   <div class="dl">${nSel?`<span>${nSel} selected</span>`:''}<button id="dcsv" title="Download CSV">${ICON.csv}CSV</button><button id="dpdf" class="pri" title="Download PDF">${ICON.csv}PDF</button></div></div>
@@ -257,15 +272,26 @@ function render(){const v=$('#view');
     <td class="n"><b>${g.deposit!=null?money(g.deposit):money(g.net)}</b></td><td>${stBadge(g)}</td>
     <td class="n"><button class="ghost" data-c="${esc(g.id)}" title="CSV for this deposit">CSV</button><button class="ghost" data-pdf="${esc(g.id)}" title="PDF for this deposit">PDF</button></td></tr>${o?`<tr class="det"><td colspan="7">${blend(g)}</td></tr>`:''}`}).join('')}</tbody></table></div>
    <div class="foot">${nf(VIS.length)} ${unit} · ${money(dep)}${diff?` · <span class="bad">${diff} with a difference</span>`:VIS.some(g=>g.match=='match')?' · all matched':''} · Click a row to see its orders and customers.</div>`
-  :`<div class="empty">No deposits in this date range.</div>`}</div>`;
+  :`<div class="empty">No deposits in this date range.</div>`}</div>`}`;
  if(keepQ){const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
+
+/* ---------- download tab: payouts + orders + customers in one file ---------- */
+const dlSet=B=>UI.other?B:B.filter(g=>g.id!='other');
+function dlPanel(B){const G=dlSet(B),b=bounds(),rows=G.flatMap(g=>g.rows),o=new Set(rows.map(r=>r.order).filter(Boolean)).size,c=new Set(rows.map(r=>r.custId||r.customer).filter(Boolean)).size;
+ return`<div class="card dlp"><h2>Download payouts + orders</h2><p>One file with every bank deposit in the date range, every order inside each deposit, and the customer name and ID next to it. No need to export Orders and Payouts separately.</p>
+ <div class="row"><span>Date range: <b>${b.f?fmtDate(b.f):'All time'} to ${fmtDate(b.to)}</b></span><button id="dlCal">${'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4.5" width="14" height="12.5" rx="2"/><path d="M3 8.5h14M7 2.5v4M13 2.5v4"/></svg>'}Change dates</button></div>
+ <div class="nums"><div><b>${nf(G.filter(g=>g.id!='other').length)}</b>${FALLBACK()?'payment days':'deposits'}</div><div><b>${nf(o)}</b>orders</div><div><b>${nf(c)}</b>customers</div><div><b>${money(G.reduce((a,g)=>a+(g.deposit??g.net),0))}</b>total</div></div>
+ <label class="cb"><input type="checkbox" id="incOther"${UI.other?' checked':''}> Include COD, bank transfer and other payments that are not in a Shopify deposit</label>
+ <ul><li><b>CSV</b>: one line per order, with deposit date, bank deposit, order #, customer name, customer ID, company, payment method, card, gross, refunded, fee and net. Opens in Excel.</li><li><b>PDF</b>: one page per deposit with the orders and the totals (net bank deposit, Shopify deposit and difference).</li></ul>
+ <div class="row"><button id="dlAllCsv">${ICON.csv}Download CSV</button><button id="dlAllPdf" class="pri">${ICON.csv}Download PDF</button></div>
+ <p style="margin:0;font-size:12.5px">Need only some deposits or orders? Open the Deposits tab, tick them and download.</p></div>`}
 
 /* ---------- downloads: everything in one file ---------- */
 const pick=()=>UI.sel.size?VIS.filter(g=>UI.sel.has(g.id)):VIS;
 function dlBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
-const fname=G=>G.length==1?`deposit-${G[0].date||'upcoming'}`:(()=>{const b=bounds();return`deposits-${b.f||'all'}-to-${b.to}`})();
+const fname=G=>G.length==1&&G[0].partial?`deposit-${G[0].date||G[0].id}-${G[0].orders==1?'order-'+nk(G[0].rows[0].order):G[0].orders+'-orders'}`:G.length==1?`deposit-${G[0].date||'upcoming'}`:(()=>{const b=bounds();return`deposits-${b.f||'all'}-to-${b.to}`})();
 const COLS=['Deposit date','Deposit status','Bank deposit','Order #','Customer name','Customer ID','Company name','Email','Payment method','Card brand','Card ending','Wallet','Card BIN (identifies issuing bank)','Transaction','Transaction date','Gross payment','Refunded payment','Charge','Processing fee','Net payment','Order ID'];
-function csvRows(G){return G.flatMap(g=>g.rows.map(r=>[g.date,PST[g.status]||g.status,g.deposit??'',r.order,r.customer||r.label,r.custId,r.company,r.email,r.method,r.card,r.last4,r.wallet,r.bin,r.label||'Charge',fmtDT(r.date),r.gross,r.refunded,r.amount,-r.fee,r.net,r.orderId]))}
+function csvRows(G){return G.flatMap(g=>g.rows.map(r=>[g.date,PST[g.status]||g.status,g.depAmt??g.deposit??'',r.order,r.customer||r.label,r.custId,r.company,r.email,r.method,r.card,r.last4,r.wallet,r.bin,r.label||'Charge',fmtDT(r.date),r.gross,r.refunded,r.amount,-r.fee,r.net,r.orderId]))}
 function dlCSV(G){if(!G.length)return toast('Nothing to download');const q=v=>{v=v??'';v=typeof v=='number'?v.toFixed(2):String(v);return/[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
  const c=[COLS,...csvRows(G)].map(r=>r.map(q).join(',')).join('\n');dlBlob(new Blob(['﻿'+c],{type:'text/csv'}),fname(G)+'.csv');toast('Downloading CSV')}
 const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load the PDF library. Check that the vendor folder is uploaded.'));document.head.appendChild(s)});
@@ -277,9 +303,9 @@ async function dlPDF(G){if(!G.length)return toast('Nothing to download');
   G.forEach((g,i)=>{if(i)doc.addPage();doc.setTextColor(25);doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text(pt(D.shopName||'Store'),36,44);
    doc.text('Bank deposit reconciliation',W-36,44,{align:'right'});doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(90);
    doc.text(pt(`Deposit date: ${g.date?fmtDate(g.date):'Upcoming'}   ·   Status: ${PST[g.status]||g.status}${g.num?`   ·   Payout #${g.num}`:''}`),36,62);
-   doc.text(pt(`${g.orders} orders · ${g.custs.length} customers`),W-36,62,{align:'right'});
+   doc.text(pt(g.partial?`Selected: ${g.orders} order${g.orders==1?'':'s'} of this deposit${g.depAmt!=null?` · Full bank deposit ${pm(g.depAmt)}`:''}`:`${g.orders} orders · ${g.custs.length} customers`),W-36,62,{align:'right'});
    const body=g.rows.map(r=>[r.order||'-',(r.customer||r.label||'-')+(r.customer&&r.label?` (${r.label})`:''),r.custId,r.company,r.method,r.last4?`${r.card} ending ${r.last4}`:r.card,pm(r.amount),r.fee?pm(-r.fee):pm(0),pm(r.net)].map(pt));
-   const tot=[['Total charges & tax',pm(g.charge),'',''],['Processing fees','',pm(-g.fee),''],['NET BANK DEPOSIT','','',pm(g.net)]];
+   const tot=[['Total charges & tax',pm(g.charge),'',''],['Processing fees','',pm(-g.fee),''],[g.partial?'NET FOR SELECTED ORDERS':'NET BANK DEPOSIT','','',pm(g.net)]];
    if(g.deposit!=null)tot.push(['Bank deposit per Shopify','','',pm(g.deposit)],['Difference','','',pm(g.deposit-g.net)]);
    doc.autoTable({startY:76,margin:{left:36,right:36},theme:'plain',styles:{fontSize:9,cellPadding:5,textColor:30},headStyles:{fillColor:[24,48,84],textColor:255,fontStyle:'bold'},alternateRowStyles:{fillColor:[248,248,248]},
     head:[['Order #','Customer / Transaction','Customer ID','Company','Payment','Card','Charge','Processing fee','Net']],body,
@@ -298,6 +324,15 @@ document.addEventListener('keydown',e=>{if(e.key=='Escape'&&!$('#pop').hidden)to
 $('#refresh').onclick=e=>sync(e.shiftKey);
 let tmr;$('#view').addEventListener('input',e=>{if(e.target.id!='q')return;UI.q=e.target.value;clearTimeout(tmr);tmr=setTimeout(render,200)});
 $('#view').addEventListener('click',e=>{const t=e.target.closest('button,input')||e.target,ds=t.dataset||{};const byId=id=>VIS.find(g=>g.id==id);
+ if(ds.tab){UI.tab=ds.tab;return render()}
+ if(t.id=='dlCal'){e.stopPropagation();togglePop(true);return}
+ if(t.id=='incOther'){UI.other=t.checked;return render()}
+ if(t.id=='dlAllCsv'||t.id=='dlAllPdf'){const G=dlSet(visible(false));return t.id=='dlAllCsv'?dlCSV(G):dlPDF(G)}
+ if(ds.oall){const g=VIS.find(x=>x.id==ds.oall);if(g)g.rows.forEach(r=>t.checked?UI.osel.add(okey(g,r)):UI.osel.delete(okey(g,r)));return render()}
+ if(ds.ock!=null){t.checked?UI.osel.add(ds.ock):UI.osel.delete(ds.ock);return render()}
+ if(ds.oclr){const g=VIS.find(x=>x.id==ds.oclr);if(g)g.rows.forEach(r=>UI.osel.delete(okey(g,r)));return render()}
+ if(ds.orc||ds.orp){const x=orderPart(ds.orc||ds.orp);if(!x)return;return ds.orc?dlCSV([x]):dlPDF([x])}
+ if(ds.osc||ds.osp){const x=selPart(ds.osc||ds.osp);if(!x||!x.rows.length)return toast('No orders selected');return ds.osc?dlCSV([x]):dlPDF([x])}
  if(ds.f!=null&&t.closest('.stat,.chip')){UI.f=UI.f==ds.f?'':ds.f;return render()}
  if(t.id=='all'){VIS.forEach(g=>t.checked?UI.sel.add(g.id):UI.sel.delete(g.id));return render()}
  if(ds.ck!=null){t.checked?UI.sel.add(ds.ck):UI.sel.delete(ds.ck);return render()}
