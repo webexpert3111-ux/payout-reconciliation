@@ -117,7 +117,7 @@ const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const ld=iso=>iso?ymd(new Date(iso)):'';
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const r2=n=>Math.round((n||0)*100)/100;
-const money=n=>{try{return new Intl.NumberFormat('en-US',{style:'currency',currency:CUR}).format(r2(n))}catch(e){return r2(n).toFixed(2)}};
+const money=n=>{try{return new Intl.NumberFormat('en-US',{style:'currency',currency:UI.demo?'USD':CUR}).format(r2(n))}catch(e){return r2(n).toFixed(2)}};
 const nf=n=>(n||0).toLocaleString('en-US');
 const nk=s=>String(s||'').trim().replace(/^#/,'').toLowerCase();
 const fmtDate=s=>s?new Date(s.length==10?s+'T12:00':s).toLocaleDateString('en-US',{day:'numeric',month:'short',year:'numeric'}):'';
@@ -379,7 +379,7 @@ function dayCSV(){if(!DAYS.length)return toast('Nothing to download');const q=v=
 const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load the PDF library. Check that the vendor folder is uploaded.'));document.head.appendChild(s)});
 async function PDF(){if(!window.jspdf)await loadScript('vendor/jspdf.umd.min.js');if(!window.jspdf.jsPDF.API.autoTable)await loadScript('vendor/jspdf.plugin.autotable.min.js');return window.jspdf.jsPDF}
 const pt=v=>String(v??'').replace(/[  ]/g,' ').replace(/•/g,'*').replace(/[^\x00-\xff]/g,'?');
-const pm=n=>`${(n<0?'-':'')}${money(Math.abs(n)).replace(/[  ]/g,' ')}`.replace(/[^\x00-\xff]/g,'')||`${CUR} ${r2(n).toFixed(2)}`;
+const pm=n=>`${(n<0?'-':'')}${money(Math.abs(n)).replace(/[  ]/g,' ')}`.replace(/[^\x00-\xff]/g,'')||`${UI.demo?'USD':CUR} ${r2(n).toFixed(2)}`;
 async function dlPDF(G){if(!G.length)return toast('Nothing to download');
  try{toast('Creating PDF...');const J=await PDF();const doc=new J({unit:'pt',format:'a4',orientation:'landscape'});const W=doc.internal.pageSize.getWidth();
   G.forEach((g,i)=>{if(i)doc.addPage();let y=40;
